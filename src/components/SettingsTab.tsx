@@ -486,6 +486,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [locationType, setLocationType] = useState<'space' | 'storage' | 'section'>('space');
   const [isFromAddTabMode, setIsFromAddTabMode] = useState(false);
   const [isSubmittingLocation, setIsSubmittingLocation] = useState(false);
+  const [isSpacePresetsOpen, setIsSpacePresetsOpen] = useState(false);
+  const [isStoragePresetsOpen, setIsStoragePresetsOpen] = useState(false);
+  const [isSectionPresetsOpen, setIsSectionPresetsOpen] = useState(false);
+
+  useEffect(() => {
+    setIsSpacePresetsOpen(false);
+    setIsStoragePresetsOpen(false);
+    setIsSectionPresetsOpen(false);
+  }, [subPage, locationType]);
 
   // 2-1) 공간 추가용
   const [locSpaceName, setLocSpaceName] = useState('');
@@ -2438,7 +2447,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           [2] 보관위치 일괄 편집 및 관리 페이지 (subPage === 'manage')
          ========================================================================= */}
       {subPage === 'manage' && (
-        <div>
+        <div style={{ paddingBottom: '76px' }}>
           {/* Sticky Header */}
           {renderStickyHeader('보관위치 관리')}
 
@@ -2779,44 +2788,72 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     onChange={(e) => setLocSpaceName(e.target.value)}
                     required
                   />
-                  {/* 원터치 추천 공간 칩 (타이핑 없이 1초 자동 입력) */}
+                  {/* 원터치 추천 공간 칩 (기본 접힘 토글) */}
                   <div style={{ marginTop: '10px' }}>
-                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
-                      추천 공간 (누르면 이름과 아이콘이 자동 입력돼요)
-                    </span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      {SPACE_QUICK_PRESETS.filter(p => !spaces.some(s => s.name === p.name)).map(preset => {
-                        const isSelected = locSpaceName === preset.name;
-                        return (
-                          <button
-                            key={preset.name}
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic('tickWeak');
-                              setLocSpaceName(preset.name);
-                              setLocSpaceIcon(preset.icon);
-                            }}
-                            style={{
-                              padding: '6px 11px',
-                              borderRadius: '18px',
-                              border: '1px solid',
-                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
-                              fontSize: '13px',
-                              fontWeight: isSelected ? '700' : '600',
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px'
-                            }}
-                          >
-                            <span>{preset.icon}</span>
-                            <span>{preset.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tickWeak');
+                        setIsSpacePresetsOpen(prev => !prev);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '4px 10px',
+                        borderRadius: '14px',
+                        border: '1px solid var(--border-medium)',
+                        background: isSpacePresetsOpen ? 'var(--toss-blue-light)' : 'var(--bg-subtle)',
+                        color: isSpacePresetsOpen ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                        fontSize: '12.5px',
+                        fontWeight: '600',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>추천 공간</span>
+                      <ChevronDown
+                        size={14}
+                        style={{
+                          transform: isSpacePresetsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.2s ease'
+                        }}
+                      />
+                    </button>
+                    {isSpacePresetsOpen && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                        {SPACE_QUICK_PRESETS.filter(p => !spaces.some(s => s.name === p.name)).map(preset => {
+                          const isSelected = locSpaceName === preset.name;
+                          return (
+                            <button
+                              key={preset.name}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tickWeak');
+                                setLocSpaceName(preset.name);
+                                setLocSpaceIcon(preset.icon);
+                              }}
+                              style={{
+                                padding: '6px 11px',
+                                borderRadius: '18px',
+                                border: '1px solid',
+                                borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                                background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                                color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                                fontSize: '13px',
+                                fontWeight: isSelected ? '700' : '600',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}
+                            >
+                              <span>{preset.icon}</span>
+                              <span>{preset.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -2859,8 +2896,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </div>
                 </div>
                 
-                {/* 등록된 공간 목록 표시 */}
-                {spaces.length > 0 && (
+                {/* 등록된 공간 목록 표시 (설정 직접 진입 시에만 표시) */}
+                {!isFromAddTabMode && spaces.length > 0 && (
                   <div style={{ background: 'var(--bg-subtle)', padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--border-medium)', marginTop: '8px' }}>
                     <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '8px' }}>
                       등록된 공간 ({spaces.length}개)
@@ -2942,64 +2979,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       </>
                     );
                   })()}
-
-                  {/* 등록된 수납처 목록 표시 */}
-                  {(() => {
-                    const existingStorages = storages.filter(st => st.space_id === locSelectedSpaceId);
-                    if (locSelectedSpaceId && existingStorages.length > 0) {
-                      return (
-                        <div style={{ background: 'var(--bg-subtle)', padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--border-medium)', marginTop: '8px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                            <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600' }}>
-                              등록된 수납처 ({existingStorages.length}개)
-                            </span>
-                            <span style={{ fontSize: '11px', color: 'var(--toss-blue)', fontWeight: '600' }}>
-                              💡 탭하면 사진 크게 보기
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                            {existingStorages.map(st => (
-                              <span 
-                                key={st.id} 
-                                onClick={() => setPreviewStorage(st as StorageUnit)}
-                                style={{ 
-                                  fontSize: '14px', 
-                                  background: '#fff', 
-                                  border: '1px solid var(--border-medium)', 
-                                  padding: '5px 9px', 
-                                  borderRadius: '8px', 
-                                  color: 'var(--text-secondary)', 
-                                  display: 'inline-flex', 
-                                  alignItems: 'center', 
-                                  gap: '5px',
-                                  cursor: 'pointer',
-                                  transition: 'all var(--transition-fast)',
-                                  userSelect: 'none',
-                                  boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
-                                }}
-                                onMouseEnter={(e) => {
-                                  e.currentTarget.style.borderColor = 'var(--toss-blue)';
-                                  e.currentTarget.style.background = 'var(--toss-blue-light)';
-                                }}
-                                onMouseLeave={(e) => {
-                                  e.currentTarget.style.borderColor = 'var(--border-medium)';
-                                  e.currentTarget.style.background = '#fff';
-                                }}
-                              >
-                                {st.image_url ? (
-                                  <img src={st.image_url} alt={st.name} style={{ width: '16px', height: '16px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
-                                ) : (
-                                  <EmojiIcon icon={st.icon || '📦'} size={16} />
-                                )}
-                                <span style={{ fontWeight: '600' }}>{st.name}</span>
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  })()}
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
@@ -3020,44 +2999,72 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       </div>
                     )}
                   </div>
-                  {/* 원터치 추천 수납처 칩 */}
+                  {/* 원터치 추천 수납처 칩 (기본 접힘 토글) */}
                   <div style={{ marginTop: '10px' }}>
-                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
-                      추천 수납처 (누르면 바로 입력돼요)
-                    </span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      {STORAGE_QUICK_PRESETS.map(preset => {
-                        const isSelected = locStorageName === preset.name;
-                        return (
-                          <button
-                            key={preset.name}
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic('tickWeak');
-                              setLocStorageName(preset.name);
-                              setLocStorageIcon(preset.icon);
-                            }}
-                            style={{
-                              padding: '6px 11px',
-                              borderRadius: '18px',
-                              border: '1px solid',
-                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
-                              fontSize: '13px',
-                              fontWeight: isSelected ? '700' : '600',
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px'
-                            }}
-                          >
-                            <span>{preset.icon}</span>
-                            <span>{preset.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tickWeak');
+                        setIsStoragePresetsOpen(prev => !prev);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '4px 10px',
+                        borderRadius: '14px',
+                        border: '1px solid var(--border-medium)',
+                        background: isStoragePresetsOpen ? 'var(--toss-blue-light)' : 'var(--bg-subtle)',
+                        color: isStoragePresetsOpen ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                        fontSize: '12.5px',
+                        fontWeight: '600',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>추천 수납처</span>
+                      <ChevronDown
+                        size={14}
+                        style={{
+                          transform: isStoragePresetsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.2s ease'
+                        }}
+                      />
+                    </button>
+                    {isStoragePresetsOpen && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                        {STORAGE_QUICK_PRESETS.map(preset => {
+                          const isSelected = locStorageName === preset.name;
+                          return (
+                            <button
+                              key={preset.name}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tickWeak');
+                                setLocStorageName(preset.name);
+                                setLocStorageIcon(preset.icon);
+                              }}
+                              style={{
+                                padding: '6px 11px',
+                                borderRadius: '18px',
+                                border: '1px solid',
+                                borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                                background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                                color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                                fontSize: '13px',
+                                fontWeight: isSelected ? '700' : '600',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}
+                            >
+                              <span>{preset.icon}</span>
+                              <span>{preset.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -3276,59 +3283,61 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   );
                 })()}
 
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  {/* 등록된 세부 위치 목록 표시 */}
-                  {(() => {
-                    const existingSections = sections.filter(se => se.storage_id === locSelectedStorageId);
-                    if (locSelectedStorageId && existingSections.length > 0) {
-                      return (
-                        <div style={{ background: 'var(--bg-subtle)', padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--border-medium)', marginTop: '8px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                            <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600' }}>
-                              등록된 세부 위치 ({existingSections.length}개)
-                            </span>
-                            <span style={{ fontSize: '11px', color: 'var(--toss-blue)', fontWeight: '600' }}>
-                              💡 탭하면 상세 정보 보기
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                            {existingSections.map(se => (
-                              <span 
-                                key={se.id} 
-                                onClick={() => setPreviewSection(se as Section)}
-                                style={{ 
-                                  fontSize: '14px', 
-                                  background: '#fff', 
-                                  border: '1px solid var(--border-medium)', 
-                                  padding: '5px 9px', 
-                                  borderRadius: '8px', 
-                                  color: 'var(--text-secondary)', 
-                                  display: 'inline-flex', 
-                                  alignItems: 'center', 
-                                  gap: '5px',
-                                  cursor: 'pointer',
-                                  transition: 'all var(--transition-fast)',
-                                  userSelect: 'none'
-                                }}
-                              >
-                                {se.image_url ? (
-                                  <img src={se.image_url} alt={se.name} style={{ width: '24px', height: '24px', borderRadius: '2px', objectFit: 'contain', background: '#f8f9fa' }} />
-                                ) : (
-                                  <EmojiIcon icon={se.icon || '📍'} size={24} />
-                                )}
-                                <span style={{ fontWeight: '500' }}>{se.name}</span>
+                {!isFromAddTabMode && (
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    {/* 등록된 세부 위치 목록 표시 */}
+                    {(() => {
+                      const existingSections = sections.filter(se => se.storage_id === locSelectedStorageId);
+                      if (locSelectedStorageId && existingSections.length > 0) {
+                        return (
+                          <div style={{ background: 'var(--bg-subtle)', padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--border-medium)', marginTop: '8px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                              <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600' }}>
+                                등록된 세부 위치 ({existingSections.length}개)
                               </span>
-                            ))}
+                              <span style={{ fontSize: '11px', color: 'var(--toss-blue)', fontWeight: '600' }}>
+                                💡 탭하면 상세 정보 보기
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                              {existingSections.map(se => (
+                                <span 
+                                  key={se.id} 
+                                  onClick={() => setPreviewSection(se as Section)}
+                                  style={{ 
+                                    fontSize: '14px', 
+                                    background: '#fff', 
+                                    border: '1px solid var(--border-medium)', 
+                                    padding: '5px 9px', 
+                                    borderRadius: '8px', 
+                                    color: 'var(--text-secondary)', 
+                                    display: 'inline-flex', 
+                                    alignItems: 'center', 
+                                    gap: '5px',
+                                    cursor: 'pointer',
+                                    transition: 'all var(--transition-fast)',
+                                    userSelect: 'none'
+                                  }}
+                                >
+                                  {se.image_url ? (
+                                    <img src={se.image_url} alt={se.name} style={{ width: '24px', height: '24px', borderRadius: '2px', objectFit: 'contain', background: '#f8f9fa' }} />
+                                  ) : (
+                                    <EmojiIcon icon={se.icon || '📍'} size={24} />
+                                  )}
+                                  <span style={{ fontWeight: '500' }}>{se.name}</span>
+                                </span>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  })()}
-                </div>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
+                )}
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">3단계: 새 세부 위치 이름 *</label>
+                  <label className="form-label">{isFromAddTabMode ? '새 세부 위치 이름 *' : '3단계: 새 세부 위치 이름 *'}</label>
                   <input 
                     type="text" 
                     className="input-text"
@@ -3337,39 +3346,67 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     onChange={(e) => setLocSectionName(e.target.value)}
                     required
                   />
-                  {/* 원터치 추천 세부 위치 칩 */}
+                  {/* 원터치 추천 세부 위치 칩 (기본 접힘 토글) */}
                   <div style={{ marginTop: '10px' }}>
-                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
-                      추천 세부 위치 (누르면 바로 입력돼요)
-                    </span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      {SECTION_QUICK_PRESETS.map(preset => {
-                        const isSelected = locSectionName === preset;
-                        return (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic('tickWeak');
-                              setLocSectionName(preset);
-                            }}
-                            style={{
-                              padding: '6px 11px',
-                              borderRadius: '18px',
-                              border: '1px solid',
-                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
-                              fontSize: '13px',
-                              fontWeight: isSelected ? '700' : '600',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            {preset}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tickWeak');
+                        setIsSectionPresetsOpen(prev => !prev);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '4px 10px',
+                        borderRadius: '14px',
+                        border: '1px solid var(--border-medium)',
+                        background: isSectionPresetsOpen ? 'var(--toss-blue-light)' : 'var(--bg-subtle)',
+                        color: isSectionPresetsOpen ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                        fontSize: '12.5px',
+                        fontWeight: '600',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>추천 세부 위치</span>
+                      <ChevronDown
+                        size={14}
+                        style={{
+                          transform: isSectionPresetsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.2s ease'
+                        }}
+                      />
+                    </button>
+                    {isSectionPresetsOpen && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                        {SECTION_QUICK_PRESETS.map(preset => {
+                          const isSelected = locSectionName === preset;
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tickWeak');
+                                setLocSectionName(preset);
+                              }}
+                              style={{
+                                padding: '6px 11px',
+                                borderRadius: '18px',
+                                border: '1px solid',
+                                borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                                background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                                color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                                fontSize: '13px',
+                                fontWeight: isSelected ? '700' : '600',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {preset}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
 
