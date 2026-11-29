@@ -374,6 +374,27 @@ export const AddTab: React.FC<AddTabProps> = ({
     if (restored) {
       setHasRestoredDraft(true);
     }
+
+    // 새 공간/수납처 추가 후 복귀 시 직전 스크롤 위치(3단계 위치 지정 영역)로 정확히 복원
+    const savedScrollRaw = sessionStorage.getItem('wii_add_restore_scroll_top');
+    if (savedScrollRaw !== null) {
+      sessionStorage.removeItem('wii_add_restore_scroll_top');
+      const targetScrollTop = parseInt(savedScrollRaw, 10);
+      if (Number.isFinite(targetScrollTop) && targetScrollTop > 0) {
+        const applyScroll = () => {
+          const scrollContainer =
+            document.querySelector('main.scrollable') ||
+            document.querySelector('main') ||
+            document.querySelector('.scrollable');
+          if (scrollContainer) {
+            scrollContainer.scrollTop = targetScrollTop;
+          }
+        };
+        requestAnimationFrame(applyScroll);
+        setTimeout(applyScroll, 60);
+        setTimeout(applyScroll, 180);
+      }
+    }
   }, []);
 
   // 2) 값이 변경될 때마다 자동 저장 수행 (물건 세부 내용이 있을 때만 드래프트 저장)
@@ -527,6 +548,18 @@ export const AddTab: React.FC<AddTabProps> = ({
   // [리다이렉트 핸들러] 설정 탭의 새 위치 추가로 이동
   // ==========================================
   const handleRedirectToLocationAdd = (type: 'space' | 'storage' | 'section') => {
+    // 0) 복귀 시 현재 스크롤 위치(3단계 위치 지정 영역) 그대로 복원하기 위해 저장
+    try {
+      const scrollContainer =
+        document.querySelector('main.scrollable') ||
+        document.querySelector('main') ||
+        document.querySelector('.scrollable');
+      const currentTop = scrollContainer ? scrollContainer.scrollTop : window.scrollY || 0;
+      sessionStorage.setItem('wii_add_restore_scroll_top', String(Math.round(currentTop)));
+    } catch {
+      // ignore
+    }
+
     // 1) 복귀할 타겟 페이지 기록
     sessionStorage.setItem('wii_location_add_redirect', 'add');
     

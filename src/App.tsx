@@ -365,7 +365,13 @@ const AppContent: React.FC = () => {
   }, [user, authLoading, activeTab, settingsSubPage]);
 
   // 탭 또는 설정 서브페이지 전환 시 스크롤 위치 초기화 및 Top 버튼 숨김
+  // (단, 물건 등록 화면에서 새 공간/수납처 추가 후 복귀하는 경우는 직전 스크롤 복원을 위해 초기화 생략)
   useEffect(() => {
+    const shouldPreserveAddScroll =
+      activeTab === 'add' && Boolean(sessionStorage.getItem('wii_add_restore_scroll_top'));
+    if (shouldPreserveAddScroll) {
+      return;
+    }
     setShowScrollTop(false);
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
