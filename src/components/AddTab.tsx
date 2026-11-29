@@ -195,6 +195,17 @@ export const AddTab: React.FC<AddTabProps> = ({
   // 스크롤 최소화용 접힘/펼침 상태 (선택 정보 & 3단계 위치 선택)
   const [isExtraInfoOpen, setIsExtraInfoOpen] = useState(false);
   const [isLocationPickerExpanded, setIsLocationPickerExpanded] = useState(false);
+  const activeLocationDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isSpaceDropdownOpen && !isStorageDropdownOpen && !isSectionDropdownOpen) return;
+    const rafId = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        activeLocationDropdownRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [isSpaceDropdownOpen, isStorageDropdownOpen, isSectionDropdownOpen]);
 
   const handleImageSelected = async (file: File) => {
     // 1) 모바일 WebKit 메모리 초과 방지: 고용량 이미지(카메라 원본 등) 선제적 압축
@@ -1111,86 +1122,80 @@ export const AddTab: React.FC<AddTabProps> = ({
               </div>
 
               {isSpaceDropdownOpen && (
-                <>
-                  <div 
-                    onClick={() => setIsSpaceDropdownOpen(false)}
-                    style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }}
-                  />
-                  <div style={{ 
-                    position: 'absolute', 
-                    top: 'calc(100% + 4px)', 
-                    left: 0, 
-                    right: 0, 
+                <div
+                  ref={activeLocationDropdownRef}
+                  style={{ 
+                    marginTop: '6px',
                     background: '#fff', 
                     border: '1px solid var(--border-medium)', 
-                    borderRadius: 'var(--radius-sm)', 
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)', 
-                    zIndex: 1000, 
-                    maxHeight: '220px', 
-                    overflowY: 'auto' 
-                  }}>
-                    {displaySpaces.length === 0 ? (
-                      <div style={{ padding: '14px', fontSize: '14px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
-                        등록된 공간이 없습니다.
-                      </div>
-                    ) : (
-                      displaySpaces.map(s => {
-                        const isSelected = selectedSpaceId === s.id;
-                        return (
-                          <div 
-                            key={s.id} 
-                            onClick={() => {
-                              setSelectedSpaceId(s.id); 
-                              setSelectedStorageId(''); 
-                              setSelectedSectionId('');
-                              setIsSpaceDropdownOpen(false);
-                            }}
-                            style={{ 
-                              display: 'flex', 
-                              alignItems: 'center', 
-                              gap: '10px', 
-                              padding: '12px 14px', 
-                              cursor: 'pointer', 
-                              fontSize: '15px',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              borderBottom: '1px solid var(--border-subtle)'
-                            }}
-                            className="dropdown-option-hover"
-                          >
-                            <EmojiIcon icon={s.icon} size={18} />
-                            <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
-                              {s.name}
-                            </span>
-                            {isSelected && (
-                              <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                    <div 
-                      onClick={() => {
-                        setIsSpaceDropdownOpen(false);
-                        handleRedirectToLocationAdd('space');
-                      }}
-                      style={{ 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        justifyContent: 'center',
-                        gap: '6px', 
-                        padding: '12px', 
-                        cursor: 'pointer', 
-                        fontSize: '14px', 
-                        fontWeight: '600',
-                        color: 'var(--toss-blue)',
-                        background: '#f8faff',
-                        borderTop: '1px solid var(--border-subtle)'
-                      }}
-                    >
-                      <Plus size={16} /> 새 공간 추가하기
+                    borderRadius: '10px', 
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.06)', 
+                    maxHeight: '210px', 
+                    overflowY: 'auto',
+                    WebkitOverflowScrolling: 'touch'
+                  }}
+                >
+                  {displaySpaces.length === 0 ? (
+                    <div style={{ padding: '14px', fontSize: '14px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
+                      등록된 공간이 없습니다.
                     </div>
+                  ) : (
+                    displaySpaces.map(s => {
+                      const isSelected = selectedSpaceId === s.id;
+                      return (
+                        <div 
+                          key={s.id} 
+                          onClick={() => {
+                            setSelectedSpaceId(s.id); 
+                            setSelectedStorageId(''); 
+                            setSelectedSectionId('');
+                            setIsSpaceDropdownOpen(false);
+                          }}
+                          style={{ 
+                            display: 'flex', 
+                            alignItems: 'center', 
+                            gap: '10px', 
+                            padding: '12px 14px', 
+                            cursor: 'pointer', 
+                            fontSize: '15px',
+                            background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                            borderBottom: '1px solid var(--border-subtle)'
+                          }}
+                          className="dropdown-option-hover"
+                        >
+                          <EmojiIcon icon={s.icon} size={18} />
+                          <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
+                            {s.name}
+                          </span>
+                          {isSelected && (
+                            <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                  <div 
+                    onClick={() => {
+                      setIsSpaceDropdownOpen(false);
+                      handleRedirectToLocationAdd('space');
+                    }}
+                    style={{ 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      gap: '6px', 
+                      padding: '12px', 
+                      cursor: 'pointer', 
+                      fontSize: '14px', 
+                      fontWeight: '600',
+                      color: 'var(--toss-blue)',
+                      background: '#f8faff',
+                      borderTop: '1px solid var(--border-subtle)'
+                    }}
+                  >
+                    <Plus size={16} /> 새 공간 추가하기
                   </div>
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -1257,93 +1262,87 @@ export const AddTab: React.FC<AddTabProps> = ({
               </div>
 
               {isStorageDropdownOpen && selectedSpaceId && (
-                <>
-                  <div 
-                    onClick={() => setIsStorageDropdownOpen(false)}
-                    style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }}
-                  />
-                  <div style={{ 
-                    position: 'absolute', 
-                    top: 'calc(100% + 4px)', 
-                    left: 0, 
-                    right: 0, 
+                <div
+                  ref={activeLocationDropdownRef}
+                  style={{ 
+                    marginTop: '6px',
                     background: '#fff', 
                     border: '1px solid var(--border-medium)', 
-                    borderRadius: 'var(--radius-sm)', 
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)', 
-                    zIndex: 1000, 
-                    maxHeight: '220px', 
-                    overflowY: 'auto' 
-                  }}>
-                    {availableStorages.length === 0 ? (
-                      <div style={{ padding: '14px', fontSize: '14px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
-                        이 공간에 등록된 수납처가 없습니다.
-                      </div>
-                    ) : (
-                      availableStorages.map(st => {
-                        const isSelected = selectedStorageId === st.id;
-                        return (
-                          <div 
-                            key={st.id} 
-                            onClick={() => {
-                              setSelectedStorageId(st.id); 
-                              setSelectedSectionId('');
-                              setIsStorageDropdownOpen(false);
-                            }}
-                            style={{ 
-                              display: 'flex', 
-                              alignItems: 'center', 
-                              gap: '10px', 
-                              padding: '12px 14px', 
-                              cursor: 'pointer', 
-                              fontSize: '15px',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              borderBottom: '1px solid var(--border-subtle)'
-                            }}
-                            className="dropdown-option-hover"
-                          >
-                            {st.image_url ? (
-                              <img 
-                                src={st.image_url} 
-                                alt={st.name} 
-                                style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} 
-                              />
-                            ) : (
-                              <EmojiIcon icon={st.icon || '📦'} size={18} />
-                            )}
-                            <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
-                              {st.name}
-                            </span>
-                            {isSelected && (
-                              <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                    <div 
-                      onClick={() => {
-                        setIsStorageDropdownOpen(false);
-                        handleRedirectToLocationAdd('storage');
-                      }}
-                      style={{ 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        justifyContent: 'center',
-                        gap: '6px', 
-                        padding: '12px', 
-                        cursor: 'pointer', 
-                        fontSize: '14px', 
-                        fontWeight: '600',
-                        color: 'var(--toss-blue)',
-                        background: '#f8faff',
-                        borderTop: '1px solid var(--border-subtle)'
-                      }}
-                    >
-                      <Plus size={16} /> 새 수납처 추가하기
+                    borderRadius: '10px', 
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.06)', 
+                    maxHeight: '210px', 
+                    overflowY: 'auto',
+                    WebkitOverflowScrolling: 'touch'
+                  }}
+                >
+                  {availableStorages.length === 0 ? (
+                    <div style={{ padding: '14px', fontSize: '14px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
+                      이 공간에 등록된 수납처가 없습니다.
                     </div>
+                  ) : (
+                    availableStorages.map(st => {
+                      const isSelected = selectedStorageId === st.id;
+                      return (
+                        <div 
+                          key={st.id} 
+                          onClick={() => {
+                            setSelectedStorageId(st.id); 
+                            setSelectedSectionId('');
+                            setIsStorageDropdownOpen(false);
+                          }}
+                          style={{ 
+                            display: 'flex', 
+                            alignItems: 'center', 
+                            gap: '10px', 
+                            padding: '12px 14px', 
+                            cursor: 'pointer', 
+                            fontSize: '15px',
+                            background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                            borderBottom: '1px solid var(--border-subtle)'
+                          }}
+                          className="dropdown-option-hover"
+                        >
+                          {st.image_url ? (
+                            <img 
+                              src={st.image_url} 
+                              alt={st.name} 
+                              style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} 
+                            />
+                          ) : (
+                            <EmojiIcon icon={st.icon || '📦'} size={18} />
+                          )}
+                          <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
+                            {st.name}
+                          </span>
+                          {isSelected && (
+                            <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                  <div 
+                    onClick={() => {
+                      setIsStorageDropdownOpen(false);
+                      handleRedirectToLocationAdd('storage');
+                    }}
+                    style={{ 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      gap: '6px', 
+                      padding: '12px', 
+                      cursor: 'pointer', 
+                      fontSize: '14px', 
+                      fontWeight: '600',
+                      color: 'var(--toss-blue)',
+                      background: '#f8faff',
+                      borderTop: '1px solid var(--border-subtle)'
+                    }}
+                  >
+                    <Plus size={16} /> 새 수납처 추가하기
                   </div>
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -1410,93 +1409,87 @@ export const AddTab: React.FC<AddTabProps> = ({
               </div>
 
               {isSectionDropdownOpen && selectedStorageId && (
-                <>
-                  <div 
-                    onClick={() => setIsSectionDropdownOpen(false)}
-                    style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }}
-                  />
-                  <div style={{ 
-                    position: 'absolute', 
-                    top: 'calc(100% + 4px)', 
-                    left: 0, 
-                    right: 0, 
+                <div
+                  ref={activeLocationDropdownRef}
+                  style={{ 
+                    marginTop: '6px',
                     background: '#fff', 
                     border: '1px solid var(--border-medium)', 
-                    borderRadius: 'var(--radius-sm)', 
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)', 
-                    zIndex: 1000, 
-                    maxHeight: '220px', 
-                    overflowY: 'auto' 
-                  }}>
-                    {availableSections.length === 0 ? (
-                      <div style={{ padding: '14px', fontSize: '14px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
-                        이 수납처에 등록된 세부위치가 없습니다.
-                      </div>
-                    ) : (
-                      availableSections.map(se => {
-                        const isSelected = selectedSectionId === se.id;
-                        return (
-                          <div 
-                            key={se.id} 
-                            onClick={() => {
-                              setSelectedSectionId(se.id); 
-                              setIsSectionDropdownOpen(false);
-                              setIsLocationPickerExpanded(false);
-                            }}
-                            style={{ 
-                              display: 'flex', 
-                              alignItems: 'center', 
-                              gap: '10px', 
-                              padding: '12px 14px', 
-                              cursor: 'pointer', 
-                              fontSize: '15px',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              borderBottom: '1px solid var(--border-subtle)'
-                            }}
-                            className="dropdown-option-hover"
-                          >
-                            {se.image_url ? (
-                              <img 
-                                src={se.image_url} 
-                                alt={se.name} 
-                                style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} 
-                              />
-                            ) : (
-                              <EmojiIcon icon={se.icon || '📍'} size={18} />
-                            )}
-                            <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
-                              {se.name}
-                            </span>
-                            {isSelected && (
-                              <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                    <div 
-                      onClick={() => {
-                        setIsSectionDropdownOpen(false);
-                        handleRedirectToLocationAdd('section');
-                      }}
-                      style={{ 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        justifyContent: 'center',
-                        gap: '6px', 
-                        padding: '12px', 
-                        cursor: 'pointer', 
-                        fontSize: '14px', 
-                        fontWeight: '600',
-                        color: 'var(--toss-blue)',
-                        background: '#f8faff',
-                        borderTop: '1px solid var(--border-subtle)'
-                      }}
-                    >
-                      <Plus size={16} /> 새 세부위치 추가하기
+                    borderRadius: '10px', 
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.06)', 
+                    maxHeight: '210px', 
+                    overflowY: 'auto',
+                    WebkitOverflowScrolling: 'touch'
+                  }}
+                >
+                  {availableSections.length === 0 ? (
+                    <div style={{ padding: '14px', fontSize: '14px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
+                      이 수납처에 등록된 세부위치가 없습니다.
                     </div>
+                  ) : (
+                    availableSections.map(se => {
+                      const isSelected = selectedSectionId === se.id;
+                      return (
+                        <div 
+                          key={se.id} 
+                          onClick={() => {
+                            setSelectedSectionId(se.id); 
+                            setIsSectionDropdownOpen(false);
+                            setIsLocationPickerExpanded(false);
+                          }}
+                          style={{ 
+                            display: 'flex', 
+                            alignItems: 'center', 
+                            gap: '10px', 
+                            padding: '12px 14px', 
+                            cursor: 'pointer', 
+                            fontSize: '15px',
+                            background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                            borderBottom: '1px solid var(--border-subtle)'
+                          }}
+                          className="dropdown-option-hover"
+                        >
+                          {se.image_url ? (
+                            <img 
+                              src={se.image_url} 
+                              alt={se.name} 
+                              style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} 
+                            />
+                          ) : (
+                            <EmojiIcon icon={se.icon || '📍'} size={18} />
+                          )}
+                          <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
+                            {se.name}
+                          </span>
+                          {isSelected && (
+                            <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                  <div 
+                    onClick={() => {
+                      setIsSectionDropdownOpen(false);
+                      handleRedirectToLocationAdd('section');
+                    }}
+                    style={{ 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      gap: '6px', 
+                      padding: '12px', 
+                      cursor: 'pointer', 
+                      fontSize: '14px', 
+                      fontWeight: '600',
+                      color: 'var(--toss-blue)',
+                      background: '#f8faff',
+                      borderTop: '1px solid var(--border-subtle)'
+                    }}
+                  >
+                    <Plus size={16} /> 새 세부위치 추가하기
                   </div>
-                </>
+                </div>
               )}
             </div>
           </div>
