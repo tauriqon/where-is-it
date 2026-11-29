@@ -63,6 +63,8 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
   // 수정 상태 관리
   const [isEditing, setIsEditing] = useState(false);
   const [isPendingDelete, setIsPendingDelete] = useState(false);
+  const [isEditLocationExpanded, setIsEditLocationExpanded] = useState(false);
+  const [isEditExtraInfoOpen, setIsEditExtraInfoOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editQty, setEditQty] = useState(1);
@@ -140,6 +142,8 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
     if (!isOpen) {
       setIsEditing(false);
       setIsPendingDelete(false);
+      setIsEditLocationExpanded(false);
+      setIsEditExtraInfoOpen(false);
       handleCancelSpaceAdd();
       handleCancelStorageAdd();
       handleCancelSectionAdd();
@@ -387,6 +391,8 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
     setEditExpirationDate(currentItem.expiration_date || '');
     setEditHasExpiration(!!currentItem.expiration_date);
     setEditIsPrivate(currentItem.is_private || false);
+    setIsEditLocationExpanded(false);
+    setIsEditExtraInfoOpen(false);
     setIsEditing(true);
     setTimeout(() => {
       const sheetBody = document.querySelector('.bottom-sheet-body');
@@ -509,8 +515,29 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
       isOpen={isOpen}
       onClose={handleCloseSheet}
       footer={
-        !isEditing && currentItem ? (
-          isPendingDelete ? (
+        currentItem ? (
+          isEditing ? (
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={handleSaveEdit}
+                className="btn-primary"
+                disabled={isUpdatingItem}
+                style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
+              >
+                {isUpdatingItem ? '저장 중...' : '수정 완료'}
+              </button>
+              <button
+                type="button"
+                onClick={handleBackFromEdit}
+                className="btn-secondary"
+                disabled={isUpdatingItem}
+                style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600' }}
+              >
+                취소
+              </button>
+            </div>
+          ) : isPendingDelete ? (
             <InlineDeleteConfirmBar
               itemName={currentItem.name}
               durationSec={5}
@@ -585,10 +612,13 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
         )
       }
     >
-      {currentItem && (
-        isEditing ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {/* 물건 이름 */}
+      {currentItem && (() => {
+        const editSelectedSpace = spaces.find(s => s.id === editSpaceId);
+        const editSelectedStorage = storages.find(st => st.id === editStorageId);
+        const editSelectedSection = sections.find(se => se.id === editSectionId);
+        return isEditing ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {/* 1. 물건 이름 */}
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label" style={{ fontSize: '14px' }}>물건 이름 *</label>
               <div style={{ position: 'relative', width: '100%' }}>
@@ -635,9 +665,142 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
               </div>
             </div>
 
-            {/* 3단계 위치 지능형 선택 시스템 */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px', background: 'var(--bg-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-medium)' }}>
-              <span style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관할 위치 수정</span>
+            {/* 2. 물건 사진 (컴팩트 미리보기 + 1줄 안내) */}
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              {editImagePreview ? (
+                <>
+                  <div style={{ position: 'relative', width: '100%', height: '140px', borderRadius: '12px', overflow: 'hidden', background: '#f8f9fa', border: '1px solid var(--border-medium)' }}>
+                    <img 
+                      src={editImagePreview} 
+                      alt="preview" 
+                      onClick={() => setImagePickerTarget('item')}
+                      title="탭하여 사진 변경"
+                      style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#f8f9fa', cursor: 'pointer' }} 
+                    />
+                    <button 
+                      type="button" 
+                      onClick={() => { setEditImageFile(null); setEditImagePreview(null); }}
+                      style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 2 }}
+                      aria-label="사진 삭제"
+                    >
+                      <X size={14} color="#fff" />
+                    </button>
+                  </div>
+                  <div
+                    onClick={() => setImagePickerTarget('item')}
+                    style={{ marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', fontSize: '12px', color: 'var(--text-tertiary)', cursor: 'pointer' }}
+                  >
+                    <Camera size={12} color="var(--text-tertiary)" />
+                    <span>사진을 터치하면 다시 촬영하거나 변경할 수 있어요</span>
+                  </div>
+                </>
+              ) : (
+                <div 
+                  onClick={() => setImagePickerTarget('item')}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80px', border: '2px dashed var(--border-medium)', borderRadius: '12px', cursor: 'pointer', gap: '5px', background: 'var(--bg-subtle)', padding: '10px' }}
+                >
+                  <Camera size={22} color="var(--text-tertiary)" />
+                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '600' }}>사진 등록 (카메라 촬영 / 앨범 선택)</span>
+                </div>
+              )}
+            </div>
+
+            {/* 3. 보관 위치 (3단계 선택 완료 시 1줄 요약 카드, [변경] 클릭 시 펼침) */}
+            {editSelectedSpace && editSelectedStorage && editSelectedSection && !isEditLocationExpanded ? (
+              <div
+                onClick={() => {
+                  triggerHaptic('tickWeak');
+                  setIsEditLocationExpanded(true);
+                }}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  padding: '12px 14px',
+                  background: 'var(--bg-subtle)',
+                  borderRadius: '12px',
+                  border: '1px solid var(--border-medium)',
+                  cursor: 'pointer'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>📍 보관 위치</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic('tickWeak');
+                      setIsEditLocationExpanded(true);
+                    }}
+                    style={{
+                      border: '1px solid rgba(49, 130, 246, 0.25)',
+                      background: '#fff',
+                      color: 'var(--toss-blue)',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      padding: '3px 10px',
+                      borderRadius: '10px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    변경
+                  </button>
+                </div>
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '5px',
+                  fontSize: '14px',
+                  fontWeight: '700',
+                  color: 'var(--text-primary)',
+                  background: '#fff',
+                  padding: '9px 11px',
+                  borderRadius: '9px',
+                  border: '1px solid var(--border-subtle)'
+                }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <EmojiIcon icon={editSelectedSpace.icon} size={15} />
+                    <span>{editSelectedSpace.name}</span>
+                  </span>
+                  <ChevronRight size={13} color="var(--text-tertiary)" />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <EmojiIcon icon={editSelectedStorage.icon || '📦'} size={15} />
+                    <span>{editSelectedStorage.name}</span>
+                  </span>
+                  <ChevronRight size={13} color="var(--text-tertiary)" />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--toss-blue)' }}>
+                    <EmojiIcon icon={editSelectedSection.icon || '📍'} size={15} />
+                    <span>{editSelectedSection.name}</span>
+                  </span>
+                </div>
+              </div>
+            ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px', background: 'var(--bg-subtle)', borderRadius: '12px', border: '1px solid var(--border-medium)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '14.5px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관할 위치 수정</span>
+                {editSelectedSpace && editSelectedStorage && editSelectedSection && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tickWeak');
+                      setIsEditLocationExpanded(false);
+                    }}
+                    style={{
+                      border: 'none',
+                      background: 'var(--toss-blue-light)',
+                      color: 'var(--toss-blue)',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      padding: '3px 10px',
+                      borderRadius: '10px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    완료
+                  </button>
+                )}
+              </div>
               
               {/* 1단계: 공간 */}
               <div>
@@ -1403,313 +1566,236 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
                 </div>
               )}
             </div>
+            )}
 
-            {/* 물건 사진 */}
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label className="form-label" style={{ fontSize: '14px', margin: 0 }}>물건 사진 수정</label>
-                  {editImagePreview && (
-                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>우측 ✕ 버튼으로 삭제</span>
-                  )}
-                </div>
-                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  {editImagePreview 
-                    ? '💡 사진을 누르면 다른 사진으로 변경하거나 새로 촬영할 수 있어요.' 
-                    : '💡 아래 영역을 누르면 사진을 촬영하거나 앨범에서 선택할 수 있어요.'}
-                </span>
-              </div>
-              {editImagePreview ? (
-                <div style={{ position: 'relative', width: '100%', display: 'flex', justifyContent: 'center', maxHeight: '140px', height: '140px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', background: '#f8f9fa' }}>
-                  <img 
-                    src={editImagePreview} 
-                    alt="preview" 
-                    onClick={() => setImagePickerTarget('item')}
-                    title="탭하여 사진 변경"
-                    style={{ width: 'auto', height: '100%', maxWidth: '100%', objectFit: 'contain', cursor: 'pointer' }} 
-                  />
-                  <div 
-                    onClick={() => setImagePickerTarget('item')}
-                    style={{
-                      position: 'absolute',
-                      bottom: '8px',
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      background: 'rgba(0, 0, 0, 0.65)',
-                      color: '#fff',
-                      fontSize: '11px',
-                      fontWeight: '500',
-                      padding: '4px 10px',
-                      borderRadius: '14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <Camera size={12} />
-                    <span>사진 변경하기</span>
-                  </div>
-                  <button 
-                    type="button" 
-                    onClick={() => { setEditImageFile(null); setEditImagePreview(null); }}
-                    style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 2 }}
-                    aria-label="사진 삭제"
-                  >
-                    <X size={14} color="#fff" />
-                  </button>
-                </div>
-              ) : (
-                <div 
-                  onClick={() => setImagePickerTarget('item')}
-                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80px', height: '80px', border: '2px dashed var(--border-medium)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', gap: '6px', background: 'var(--bg-subtle)' }}
-                >
-                  <Camera size={22} color="var(--text-tertiary)" />
-                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>사진 등록 (카메라 촬영 / 앨범 선택)</span>
-                </div>
-              )}
-            </div>
-
-            {/* 수량 */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)', padding: '12px 0' }}>
-              <span style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-secondary)' }}>수량</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <button 
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('basicMedium');
-                    setEditQty(prev => Math.max(1, prev - 1));
-                  }}
-                  style={{ border: 'none', background: 'var(--bg-input)', width: '32px', height: '32px', borderRadius: '50%', fontWeight: 'bold', fontSize: '18px', cursor: 'pointer' }}
-                >
-                  -
-                </button>
-                <span style={{ fontSize: '18px', fontWeight: '700', minWidth: '20px', textAlign: 'center' }}>
-                  {editQty}
-                </span>
-                <button 
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('basicMedium');
-                    setEditQty(prev => prev + 1);
-                  }}
-                  style={{ border: 'none', background: 'var(--bg-input)', width: '32px', height: '32px', borderRadius: '50%', fontWeight: 'bold', fontSize: '18px', cursor: 'pointer' }}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            {/* 유통기한 수정 */}
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <label className="form-label" style={{ fontSize: '14px', margin: 0 }}>유통기한 수정</label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: '600', color: 'var(--text-secondary)', userSelect: 'none' }}>
-                  <input 
-                    type="checkbox" 
-                    checked={!editHasExpiration} 
-                    onChange={(e) => {
-                      setEditHasExpiration(!e.target.checked);
-                      if (e.target.checked) {
-                        setEditExpirationDate('');
-                      }
-                    }} 
-                    style={{ cursor: 'pointer', width: '13px', minHeight: '13px', height: 'auto', margin: 0 }}
-                  />
-                  유통기한 없음 (N/A)
-                </label>
-              </div>
-              {editHasExpiration ? (
-                <input 
-                  type="date"
-                  className="input-text"
-                  value={editExpirationDate}
-                  onChange={(e) => setEditExpirationDate(e.target.value)}
-                  style={{ minHeight: '40px', height: 'auto', padding: '0 12px', fontSize: '15px' }}
-                />
-              ) : (
-                <div style={{
-                  minHeight: '40px', height: 'auto',
-                  border: '1px solid var(--border-medium)',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg-subtle)',
-                  color: 'var(--text-tertiary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '0 12px',
-                  fontSize: '14px',
-                  fontWeight: '500'
-                }}>
-                  유통기한 정보 없음 (N/A)
-                </div>
-              )}
-            </div>
-
-            {/* 개인 물건 설정 (소유자 전용 - 가족 동기화 시에만 노출) */}
-            {ENABLE_FAMILY_SYNC && isOwner && (
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <div style={{
+            {/* 4. 추가 정보 수정 아코디언 (기본 접힘 + 통일된 그룹 카드) */}
+            <div style={{
+              border: '1px solid var(--border-medium)',
+              borderRadius: '12px',
+              background: '#fff',
+              overflow: 'hidden'
+            }}>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tickWeak');
+                  setIsEditExtraInfoOpen(prev => !prev);
+                }}
+                style={{
+                  width: '100%',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: '8px',
                   padding: '12px 14px',
-                  background: 'var(--bg-subtle)',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--border-medium)'
-                }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                    <span style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>🔒 개인 물건 (가족 공유 시 숨기기)</span>
-                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>체크하면 나에게만 보이고 가족 참가자에게는 숨겨집니다.</span>
+                  border: 'none',
+                  background: isEditExtraInfoOpen ? 'var(--bg-subtle)' : '#fff',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>추가 정보 수정</span>
+                    {editQty > 1 && (
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', background: 'var(--bg-subtle)', padding: '2px 7px', borderRadius: '10px' }}>
+                        수량 {editQty}
+                      </span>
+                    )}
+                    {editHasExpiration && editExpirationDate && (
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: '#d97706', background: '#fef3c7', padding: '2px 7px', borderRadius: '10px' }}>
+                        유통기한
+                      </span>
+                    )}
+                    {editTags.length > 0 && (
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', padding: '2px 7px', borderRadius: '10px' }}>
+                        태그 {editTags.length}
+                      </span>
+                    )}
+                    {editDesc.trim() && (
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', background: 'var(--bg-subtle)', padding: '2px 7px', borderRadius: '10px' }}>
+                        메모
+                      </span>
+                    )}
                   </div>
-                  <input 
-                    type="checkbox"
-                    checked={editIsPrivate}
-                    onChange={(e) => {
-                      triggerHaptic('tickWeak');
-                      setEditIsPrivate(e.target.checked);
-                    }}
-                    style={{ cursor: 'pointer', width: '16px', height: '16px', flexShrink: 0 }}
-                  />
+                  {!isEditExtraInfoOpen && editQty <= 1 && !(editHasExpiration && editExpirationDate) && editTags.length === 0 && !editDesc.trim() && (
+                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>수량 · 유통기한 · 태그 · 메모</span>
+                  )}
                 </div>
-              </div>
-            )}
-
-            {/* 태그 등록 */}
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" style={{ fontSize: '14px' }}>태그</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
-                {editTags.map(t => (
-                  <span key={t} className="badge badge-blue" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px' }}>
-                    <Tag size={10} /> {t}
-                    <button type="button" onClick={() => handleRemoveEditTag(t)} style={{ border: 'none', background: 'none', display: 'flex', cursor: 'pointer' }}>
-                      <X size={10} color="var(--toss-blue)" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <input 
-                  type="text" 
-                  className="input-text" 
-                  style={{ flex: 1, minWidth: 0, width: '100%', minHeight: '46px', height: '46px', padding: '0 14px', fontSize: '15px' }}
-                  placeholder="태그 입력 (Enter 또는 추가)"
-                  enterKeyHint="done"
-                  value={editTagInput}
-                  onChange={(e) => setEditTagInput(e.target.value)}
-                  onKeyDown={handleAddEditTag}
-                  onBlur={commitEditTag}
+                <ChevronDown
+                  size={18}
+                  color="var(--text-tertiary)"
+                  style={{
+                    flexShrink: 0,
+                    transform: isEditExtraInfoOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.2s ease'
+                  }}
                 />
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tickWeak');
-                    commitEditTag();
-                  }}
-                  disabled={!editTagInput.trim()}
-                  className="btn-secondary"
-                  style={{ 
-                    width: 'auto',
-                    minWidth: '68px',
-                    minHeight: '46px', 
-                    height: '46px', 
-                    padding: '0 16px', 
-                    flexShrink: 0, 
-                    fontWeight: '700', 
-                    fontSize: '14px', 
-                    borderRadius: 'var(--radius-xs)',
-                    margin: 0,
-                    opacity: !editTagInput.trim() ? 0.45 : 1
-                  }}
-                >
-                  추가
-                </button>
-              </div>
-              {/* 기존 등록된 태그에서 빠른 선택 */}
-              {allTags.length > 0 && (
-                <div style={{ marginTop: '8px' }}>
-                  <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
-                    🏷️ 기존 등록된 태그에서 선택
-                  </span>
-                  <div style={{ 
-                    display: 'flex', 
-                    flexWrap: 'wrap', 
-                    gap: '6px',
-                    maxHeight: '120px',
-                    overflowY: 'auto',
-                    padding: '2px',
-                    WebkitOverflowScrolling: 'touch'
-                  }}>
-                    {allTags.map(tag => {
-                      const isSelected = editTags.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tickWeak');
-                            if (isSelected) {
-                              setEditTags(prev => prev.filter(t => t !== tag));
-                            } else {
-                              setEditTags(prev => [...prev, tag]);
-                            }
-                          }}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            padding: '4px 8px',
-                            borderRadius: '16px',
-                            fontSize: '12px',
-                            fontWeight: isSelected ? '700' : '500',
-                            border: isSelected ? '1px solid var(--toss-blue)' : '1px solid var(--border-medium)',
-                            background: isSelected ? 'var(--toss-blue-light)' : '#ffffff',
-                            color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
-                            cursor: 'pointer',
-                            transition: 'all var(--transition-fast)'
-                          }}
-                        >
-                          {isSelected ? <Check size={10} strokeWidth={2.8} /> : <Plus size={10} />}
-                          <span>{tag}</span>
-                        </button>
-                      );
-                    })}
+              </button>
+
+              {isEditExtraInfoOpen && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px', borderTop: '1px solid var(--border-subtle)' }}>
+                  {/* 유통기한 카드 */}
+                  <div style={{ padding: '12px 14px', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <label className="form-label" style={{ margin: 0, fontSize: '14px' }}>유통기한</label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', userSelect: 'none' }}>
+                        <input 
+                          type="checkbox" 
+                          checked={!editHasExpiration} 
+                          onChange={(e) => {
+                            setEditHasExpiration(!e.target.checked);
+                            if (e.target.checked) setEditExpirationDate('');
+                          }} 
+                          style={{ cursor: 'pointer', width: '14px', minHeight: '14px', height: 'auto', margin: 0 }}
+                        />
+                        유통기한 없음 (N/A)
+                      </label>
+                    </div>
+                    {editHasExpiration ? (
+                      <input 
+                        type="date"
+                        className="input-text"
+                        value={editExpirationDate}
+                        onChange={(e) => setEditExpirationDate(e.target.value)}
+                        style={{ minHeight: '42px', height: 'auto', padding: '0 12px', fontSize: '14px', background: '#fff' }}
+                      />
+                    ) : (
+                      <div style={{ minHeight: '42px', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', background: '#fff', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', padding: '0 12px', fontSize: '13.5px', fontWeight: '500' }}>
+                        유통기한 정보 없음 (N/A)
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 개인 물건 설정 카드 */}
+                  {ENABLE_FAMILY_SYNC && isOwner && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '12px 14px', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <span style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>🔒 개인 물건 (가족 공유 시 숨기기)</span>
+                        <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>체크하면 나에게만 보이고 가족 참가자에게는 숨겨집니다.</span>
+                      </div>
+                      <input 
+                        type="checkbox"
+                        checked={editIsPrivate}
+                        onChange={(e) => {
+                          triggerHaptic('tickWeak');
+                          setEditIsPrivate(e.target.checked);
+                        }}
+                        style={{ cursor: 'pointer', width: '17px', height: '17px', flexShrink: 0 }}
+                      />
+                    </div>
+                  )}
+
+                  {/* 수량 1줄 컴팩트 카드 */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+                    <span style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>수량</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <button 
+                        type="button"
+                        onClick={() => { triggerHaptic('basicMedium'); setEditQty(prev => Math.max(1, prev - 1)); }}
+                        style={{ border: '1px solid var(--border-medium)', background: '#fff', color: 'var(--toss-blue)', width: '32px', height: '32px', borderRadius: '50%', fontWeight: '700', fontSize: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0 }}
+                      >
+                        -
+                      </button>
+                      <span style={{ fontSize: '16px', fontWeight: '700', minWidth: '24px', textAlign: 'center', color: 'var(--text-primary)' }}>
+                        {editQty}
+                      </span>
+                      <button 
+                        type="button"
+                        onClick={() => { triggerHaptic('basicMedium'); setEditQty(prev => prev + 1); }}
+                        style={{ border: '1px solid var(--border-medium)', background: '#fff', color: 'var(--toss-blue)', width: '32px', height: '32px', borderRadius: '50%', fontWeight: '700', fontSize: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0 }}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 태그 그룹 카드 */}
+                  <div style={{ padding: '12px 14px', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+                    <label className="form-label" style={{ fontSize: '14px', marginBottom: '8px' }}>태그</label>
+                    {editTags.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                        {editTags.map(t => (
+                          <span key={t} className="badge badge-blue" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 9px' }}>
+                            <Tag size={11} /> {t}
+                            <button type="button" onClick={() => handleRemoveEditTag(t)} style={{ border: 'none', background: 'none', display: 'flex', cursor: 'pointer', padding: 0 }}>
+                              <X size={11} color="var(--toss-blue)" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      <input 
+                        type="text"
+                        className="input-text"
+                        style={{ flex: 1, minWidth: 0, width: '100%', minHeight: '42px', height: '42px', padding: '0 12px', fontSize: '14px', background: '#fff' }}
+                        placeholder="태그 입력 (Enter 또는 추가)"
+                        enterKeyHint="done"
+                        value={editTagInput}
+                        onChange={(e) => setEditTagInput(e.target.value)}
+                        onKeyDown={handleAddEditTag}
+                        onBlur={commitEditTag}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => { triggerHaptic('tickWeak'); commitEditTag(); }}
+                        disabled={!editTagInput.trim()}
+                        className="btn-secondary"
+                        style={{ width: 'auto', minWidth: '64px', minHeight: '42px', height: '42px', padding: '0 14px', flexShrink: 0, fontWeight: '700', fontSize: '14px', borderRadius: 'var(--radius-xs)', margin: 0, opacity: !editTagInput.trim() ? 0.45 : 1 }}
+                      >
+                        추가
+                      </button>
+                    </div>
+                    {allTags.length > 0 && (
+                      <div style={{ marginTop: '8px' }}>
+                        <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
+                          🏷️ 기존 등록된 태그에서 선택
+                        </span>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '110px', overflowY: 'auto', padding: '2px', WebkitOverflowScrolling: 'touch' }}>
+                          {allTags.map(tag => {
+                            const isSelected = editTags.includes(tag);
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tickWeak');
+                                  if (isSelected) setEditTags(prev => prev.filter(t => t !== tag));
+                                  else setEditTags(prev => [...prev, tag]);
+                                }}
+                                style={{
+                                  display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '16px', fontSize: '12px',
+                                  fontWeight: isSelected ? '700' : '500',
+                                  border: isSelected ? '1px solid var(--toss-blue)' : '1px solid var(--border-medium)',
+                                  background: isSelected ? 'var(--toss-blue-light)' : '#ffffff',
+                                  color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {isSelected ? <Check size={10} strokeWidth={2.8} /> : <Plus size={10} />}
+                                <span>{tag}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 설명 및 메모 카드 */}
+                  <div style={{ padding: '12px 14px', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+                    <label className="form-label" style={{ fontSize: '14px', marginBottom: '8px' }}>설명 및 메모</label>
+                    <textarea 
+                      className="input-text"
+                      style={{ minHeight: '72px', resize: 'vertical', padding: '10px 12px', fontSize: '14px', background: '#fff' }}
+                      placeholder="설명을 남겨보세요."
+                      value={editDesc}
+                      onChange={(e) => setEditDesc(e.target.value)}
+                    />
                   </div>
                 </div>
               )}
-            </div>
-
-            {/* 메모 및 설명 */}
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label" style={{ fontSize: '14px' }}>설명 및 메모</label>
-              <textarea 
-                className="input-text" 
-                style={{ minHeight: '60px', resize: 'vertical', padding: '10px 12px', fontSize: '15px' }}
-                placeholder="설명을 남겨보세요."
-                value={editDesc}
-                onChange={(e) => setEditDesc(e.target.value)}
-              />
-            </div>
-
-            {/* 액션 버튼 */}
-            <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
-              <button 
-                type="button" 
-                onClick={handleBackFromEdit} 
-                className="btn-secondary"
-                style={{ flex: 1, minHeight: '48px', height: 'auto', padding: 0 }}
-              >
-                취소
-              </button>
-              <button 
-                type="button" 
-                onClick={handleSaveEdit} 
-                className="btn-primary"
-                disabled={isUpdatingItem}
-                style={{ flex: 1, minHeight: '48px', height: 'auto', padding: 0 }}
-              >
-                {isUpdatingItem ? '저장 중...' : '수정 완료'}
-              </button>
             </div>
 
           </div>
@@ -1907,8 +1993,8 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
             )}
 
           </div>
-        )
-      )}
+        );
+      })()}
       <ImagePickerBottomSheet
         isOpen={imagePickerTarget !== null}
         onClose={() => setImagePickerTarget(null)}
