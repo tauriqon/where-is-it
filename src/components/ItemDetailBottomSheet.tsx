@@ -1669,37 +1669,31 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
 
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            
-            {/* 이미지 (50% 축소 높이, 탭하여 확대) */}
-            {currentItem.image_url ? (
-              <div style={{ width: '100%', display: 'flex', justifyContent: 'center', background: '#f8f9fa', borderRadius: 'var(--radius-md)', overflow: 'hidden', padding: '4px 0' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {/* 물건 사진 (등록된 경우에만 컴팩트하게 표시, 탭 시 확대) */}
+            {currentItem.image_url && (
+              <div style={{ width: '100%', display: 'flex', justifyContent: 'center', background: '#f8f9fa', borderRadius: '14px', border: '1px solid var(--border-subtle)', overflow: 'hidden', padding: '6px' }}>
                 <img
                   src={currentItem.image_url}
                   alt={currentItem.name}
                   onClick={() => onZoomImage && onZoomImage(currentItem.image_url || null)}
                   title="탭하여 크게 보기"
-                  style={{ width: 'auto', maxHeight: '140px', maxWidth: '100%', objectFit: 'contain', cursor: onZoomImage ? 'zoom-in' : 'default' }}
+                  style={{ width: 'auto', maxHeight: '140px', maxWidth: '100%', objectFit: 'contain', cursor: onZoomImage ? 'zoom-in' : 'default', borderRadius: '8px' }}
                 />
-              </div>
-            ) : (
-              <div style={{ width: '100%', minHeight: '80px', height: '80px', borderRadius: 'var(--radius-md)', background: 'var(--toss-blue-light)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                <span style={{ fontSize: '28px' }}>📦</span>
-                <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>등록된 사진이 없습니다</span>
               </div>
             )}
 
-            {/* 보관 위치 경로 카드 */}
+            {/* 보관 위치 경로 카드 (위치 사진이 있을 때만 썸네일 표시) */}
             <div 
               style={{ 
                 background: 'var(--bg-subtle)', 
                 border: '1px solid var(--border-medium)', 
-                borderRadius: 'var(--radius-sm)', 
-                padding: '14px'
+                borderRadius: '12px', 
+                padding: '12px 14px'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <span className="text-small" style={{ fontWeight: '600' }}>보관 위치</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600' }}>보관 위치</span>
                 {onNavigateToLocation && (
                   <button
                     type="button"
@@ -1710,9 +1704,9 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
                     style={{
                       border: 'none',
                       background: 'var(--toss-blue-light)',
-                      padding: '4px 8px',
+                      padding: '3px 8px',
                       borderRadius: '6px',
-                      fontSize: '12.5px',
+                      fontSize: '12px',
                       fontWeight: '700',
                       color: 'var(--toss-blue)',
                       display: 'inline-flex',
@@ -1723,7 +1717,7 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
                     }}
                   >
                     위치 바로가기
-                    <ChevronRight size={14} />
+                    <ChevronRight size={13} />
                   </button>
                 )}
               </div>
@@ -1735,21 +1729,22 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
                   }
                 }}
                 style={{ 
-                  fontSize: '15px', 
-                  fontWeight: 'bold', 
+                  fontSize: '14.5px', 
+                  fontWeight: '700', 
                   color: 'var(--text-primary)', 
                   display: 'flex', 
                   alignItems: 'center',
+                  flexWrap: 'wrap',
                   cursor: onNavigateToLocation ? 'pointer' : 'default'
                 }}
               >
                 {getItemPath(currentItem.section_id)}
               </div>
-              {(hasSectionImage || hasStorageImage) ? (
-                <div style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
+              {(hasSectionImage || hasStorageImage) && (
+                <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                   {hasStorageImage && (
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>📦 {storage?.name} 사진</span>
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>📦 {storage?.name}</span>
                       <img 
                         src={storage?.image_url} 
                         alt={storage?.name} 
@@ -1759,13 +1754,13 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
                             onZoomImage(storage?.image_url || null);
                           }
                         }}
-                        style={{ width: '100%', minHeight: '100px', height: 'auto', borderRadius: '10px', objectFit: 'cover', border: '1px solid var(--border-medium)', cursor: onZoomImage ? 'zoom-in' : 'default' }} 
+                        style={{ width: '100%', height: '76px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--border-medium)', cursor: onZoomImage ? 'zoom-in' : 'default' }} 
                       />
                     </div>
                   )}
                   {hasSectionImage && (
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>📍 {section?.name} 사진</span>
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>📍 {section?.name}</span>
                       <img 
                         src={section?.image_url} 
                         alt={section?.name} 
@@ -1775,140 +1770,114 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
                             onZoomImage(section?.image_url || null);
                           }
                         }}
-                        style={{ width: '100%', minHeight: '100px', height: 'auto', borderRadius: '10px', objectFit: 'cover', border: '1px solid var(--border-medium)', cursor: onZoomImage ? 'zoom-in' : 'default' }} 
+                        style={{ width: '100%', height: '76px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--border-medium)', cursor: onZoomImage ? 'zoom-in' : 'default' }} 
                       />
                     </div>
                   )}
                 </div>
-              ) : (
-                <div 
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    marginTop: '10px',
-                    padding: '9px 12px',
-                    borderRadius: '8px',
-                    background: 'rgba(0, 0, 0, 0.025)',
-                    border: '1px dashed var(--border-medium)',
-                    color: 'var(--text-tertiary)',
-                    fontSize: '12.5px',
-                    cursor: 'default',
-                    userSelect: 'none'
-                  }}
-                >
-                  <Camera size={13} style={{ opacity: 0.7 }} />
-                  <span>등록된 보관 위치 사진이 없습니다.</span>
-                </div>
               )}
             </div>
 
-            {/* 수량 정보 표시 */}
-            <div style={{ display: 'flex', alignItems: 'center', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)', padding: '16px 0', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-secondary)' }}>보관 수량</span>
-              <span style={{ fontSize: '17px', fontWeight: '700', color: 'var(--text-primary)' }}>
-                {currentItem.quantity}개
-              </span>
-            </div>
-
-            {/* 유통기한 정보 표시 */}
-            <div style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '16px', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-secondary)' }}>유통기한</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '17px', fontWeight: '700', color: currentItem.expiration_date ? 'var(--text-primary)' : 'var(--text-tertiary)' }}>
-                  {currentItem.expiration_date ? currentItem.expiration_date : 'N/A'}
-                </span>
-                {currentItem.expiration_date && (
-                  (() => {
-                    const badge = getExpirationBadgeInfo(currentItem.expiration_date);
-                    return (
-                      <span style={{ 
-                        fontSize: '11px', 
-                        fontWeight: '700', 
-                        color: badge.color, 
-                        background: badge.bg, 
-                        border: badge.border, 
-                        padding: '2px 8px', 
-                        borderRadius: '4px'
-                      }}>
-                        {badge.label}
-                      </span>
-                    );
-                  })()
+            {/* 1줄 3칸 스펙 요약 바 (수량 · 유통기한 · 등록일) */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--border-medium)',
+              borderRadius: '12px',
+              padding: '10px 6px'
+            }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px', padding: '0 4px' }}>
+                <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: '600' }}>수량</span>
+                <span style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>{currentItem.quantity}개</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px', padding: '0 4px', borderLeft: '1px solid var(--border-subtle)', borderRight: '1px solid var(--border-subtle)' }}>
+                <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: '600' }}>유통기한</span>
+                {currentItem.expiration_date ? (() => {
+                  const badge = getExpirationBadgeInfo(currentItem.expiration_date);
+                  return (
+                    <span style={{
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      color: badge.color,
+                      background: badge.bg,
+                      border: badge.border,
+                      padding: '1px 6px',
+                      borderRadius: '6px',
+                      whiteSpace: 'nowrap'
+                    }} title={currentItem.expiration_date}>
+                      {badge.label}
+                    </span>
+                  );
+                })() : (
+                  <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-tertiary)' }}>없음</span>
                 )}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px', padding: '0 4px' }}>
+                <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: '600' }}>등록일</span>
+                <span style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                  {(() => {
+                    const d = new Date(currentItem.created_at);
+                    return `${String(d.getFullYear()).slice(2)}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+                  })()}
+                </span>
               </div>
             </div>
 
-            {/* 설명 및 메모 */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <span className="text-small" style={{ fontWeight: '600', color: 'var(--text-secondary)' }}>설명 및 메모</span>
-              {currentItem.description ? (
-                <div style={{
-                  background: 'var(--bg-subtle)',
-                  padding: '12px 14px',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--border-medium)',
-                  color: 'var(--text-primary)',
-                  fontSize: '14.5px',
-                  lineHeight: '1.6',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word'
-                }}>
-                  {currentItem.description}
-                </div>
-              ) : (
-                <div style={{
-                  background: 'var(--bg-subtle)',
-                  padding: '10px 14px',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--border-subtle)',
-                  color: 'var(--text-tertiary)',
-                  fontSize: '13.5px'
-                }}>
-                  등록된 설명 및 메모가 없습니다.
-                </div>
-              )}
-            </div>
-
-            {/* 태그 목록 */}
-            {currentItem.tags && currentItem.tags.length > 0 && (
-              <div>
-                <div className="text-small" style={{ marginBottom: '8px', fontWeight: '600' }}>태그</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {currentItem.tags.map(tag => (
-                    <span key={tag} className="badge badge-gray" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Tag size={12} /> {tag}
-                    </span>
-                  ))}
-                </div>
+            {/* 설명 및 메모 (작성된 내용이 있을 때만 표시) */}
+            {currentItem.description && (
+              <div style={{
+                background: 'var(--bg-subtle)',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+                fontSize: '13.5px',
+                lineHeight: '1.55',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word'
+              }}>
+                {currentItem.description}
               </div>
             )}
 
-            {/* 메타정보 */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', color: 'var(--text-tertiary)' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Calendar size={12} /> 등록일: {new Date(currentItem.created_at).toLocaleDateString()}
-              </span>
-            </div>
+            {/* 태그 칩 (별도 제목 없이 깔끔하게 표시) */}
+            {currentItem.tags && currentItem.tags.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {currentItem.tags.map(tag => (
+                  <span key={tag} style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: '4px 9px',
+                    borderRadius: '14px',
+                    fontSize: '12.5px',
+                    fontWeight: '600',
+                    background: 'var(--toss-blue-light)',
+                    color: 'var(--toss-blue)'
+                  }}>
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
 
-            {/* 액션 관리 영역 (수정 및 삭제 버튼) */}
-            <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+            {/* 액션 관리 영역 ([수정하기] 중심 비율) */}
+            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
               <button
                 onClick={handleStartEdit}
                 className="btn-primary"
-                style={{ flex: 1, minHeight: '48px', height: 'auto', padding: 0 }}
+                style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
               >
                 수정하기
               </button>
               <button
                 onClick={() => handleDeleteItem(currentItem.id)}
                 className="btn-secondary"
-                style={{ flex: 1, minHeight: '48px', height: 'auto', padding: 0, background: 'var(--accent-red-light)', color: 'var(--accent-red)', border: 'none' }}
+                style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600', background: 'var(--accent-red-light)', color: 'var(--accent-red)', border: 'none' }}
                 onMouseEnter={(e) => e.currentTarget.style.background = '#ffd1d1'}
                 onMouseLeave={(e) => e.currentTarget.style.background = 'var(--accent-red-light)'}
               >
-                <Trash2 size={16} /> 삭제하기
+                <Trash2 size={15} /> 삭제
               </button>
             </div>
 
