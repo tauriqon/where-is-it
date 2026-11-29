@@ -7,6 +7,7 @@ interface BottomSheetProps {
   onClose: () => void;
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
+  footer?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
@@ -18,6 +19,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   onClose, 
   title, 
   subtitle, 
+  footer,
   children,
   className = '',
   style,
@@ -87,9 +89,27 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         </div>
 
         {/* 스크롤 가능한 본문 영역 */}
-        <div ref={bodyRef} className="bottom-sheet-body">
+        <div
+          ref={bodyRef}
+          className="bottom-sheet-body"
+          style={footer ? { paddingBottom: '16px' } : undefined}
+        >
           {children}
         </div>
+
+        {/* 고정 하단 액션 푸터 영역 (스크롤되지 않음) */}
+        {footer && (
+          <div
+            style={{
+              flexShrink: 0,
+              padding: '12px 24px max(20px, env(safe-area-inset-bottom)) 24px',
+              background: 'rgba(255, 255, 255, 0.98)',
+              borderTop: '1px solid var(--border-subtle)',
+            }}
+          >
+            {footer}
+          </div>
+        )}
       </div>
     </div>,
     targetContainer

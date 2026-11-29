@@ -31,6 +31,7 @@ export const InlineDeleteConfirmBar: React.FC<InlineDeleteConfirmBarProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [progressStarted, setProgressStarted] = useState(false);
 
+  const containerRef = useRef<HTMLDivElement>(null);
   const committedRef = useRef(false);
   const mountedRef = useRef(true);
   const onConfirmRef = useRef(onConfirmDelete);
@@ -59,7 +60,17 @@ export const InlineDeleteConfirmBar: React.FC<InlineDeleteConfirmBarProps> = ({
 
     const rafId = requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        if (mountedRef.current) setProgressStarted(true);
+        if (!mountedRef.current) return;
+        setProgressStarted(true);
+        // 스크롤 영역 내부에 렌더링된 경우에도 즉시 가시 영역으로 자동 스크롤
+        if (containerRef.current) {
+          const scrollParent = containerRef.current.closest('.bottom-sheet-body');
+          if (scrollParent) {
+            scrollParent.scrollTo({ top: scrollParent.scrollHeight, behavior: 'smooth' });
+          } else {
+            containerRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+          }
+        }
       });
     });
 
@@ -83,6 +94,7 @@ export const InlineDeleteConfirmBar: React.FC<InlineDeleteConfirmBarProps> = ({
 
   return (
     <div
+      ref={containerRef}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -91,7 +103,6 @@ export const InlineDeleteConfirmBar: React.FC<InlineDeleteConfirmBarProps> = ({
         borderRadius: '12px',
         background: '#fff5f5',
         border: '1px solid #ffd1d1',
-        marginTop: '4px',
         overflow: 'hidden',
         position: 'relative',
       }}

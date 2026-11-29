@@ -1375,6 +1375,43 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
       <BottomSheet 
         isOpen={isDetailOpen} 
         onClose={handleCloseDetailModal}
+        footer={
+          !isEditing && currentItem ? (
+            isPendingDelete ? (
+              <InlineDeleteConfirmBar
+                itemName={currentItem.name}
+                durationSec={5}
+                onConfirmDelete={() => handleConfirmDeleteItem(currentItem.id, currentItem.name)}
+                onCancel={() => setIsPendingDelete(false)}
+              />
+            ) : (
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button 
+                  onClick={() => {
+                    setIsPendingDelete(false);
+                    handleStartEdit();
+                  }}
+                  className="btn-primary" 
+                  style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
+                >
+                  수정하기
+                </button>
+                <button 
+                  onClick={() => {
+                    triggerHaptic('tickMedium');
+                    setIsPendingDelete(true);
+                  }}
+                  className="btn-secondary" 
+                  style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600', background: 'var(--accent-red-light)', color: 'var(--accent-red)', border: 'none' }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = '#ffd1d1'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'var(--accent-red-light)'}
+                >
+                  <Trash2 size={15} /> 삭제
+                </button>
+              </div>
+            )
+          ) : undefined
+        }
         title={
           isEditing ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2636,41 +2673,6 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
                       #{tag}
                     </span>
                   ))}
-                </div>
-              )}
-
-              {/* 액션 관리 영역 ([수정하기] / [삭제] 또는 인라인 5초 삭제 유예 바) */}
-              {isPendingDelete ? (
-                <InlineDeleteConfirmBar
-                  itemName={currentItem.name}
-                  durationSec={5}
-                  onConfirmDelete={() => handleConfirmDeleteItem(currentItem.id, currentItem.name)}
-                  onCancel={() => setIsPendingDelete(false)}
-                />
-              ) : (
-                <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                  <button 
-                    onClick={() => {
-                      setIsPendingDelete(false);
-                      handleStartEdit();
-                    }}
-                    className="btn-primary" 
-                    style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
-                  >
-                    수정하기
-                  </button>
-                  <button 
-                    onClick={() => {
-                      triggerHaptic('tickMedium');
-                      setIsPendingDelete(true);
-                    }}
-                    className="btn-secondary" 
-                    style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600', background: 'var(--accent-red-light)', color: 'var(--accent-red)', border: 'none' }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = '#ffd1d1'}
-                    onMouseLeave={(e) => e.currentTarget.style.background = 'var(--accent-red-light)'}
-                  >
-                    <Trash2 size={15} /> 삭제
-                  </button>
                 </div>
               )}
 
