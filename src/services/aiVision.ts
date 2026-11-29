@@ -158,7 +158,8 @@ export const resizeImageForAI = async (
  */
 export const recognizeItemAndTags = async (
   file: File,
-  existingTags: string[] = []
+  existingTags: string[] = [],
+  mode: 'item' | 'storage' = 'item'
 ): Promise<AiRecognitionResult | null> => {
   if (!isSupabaseConfigured || !supabase) {
     console.info('[aiVision] Supabase가 설정되지 않아 사진 인식을 건너뜁니다.');
@@ -177,9 +178,10 @@ export const recognizeItemAndTags = async (
 
     const { data, error } = await supabase.functions.invoke('recognize-item', {
       body: {
+        mode,
         base64Data,
         mimeType,
-        existingTags: existingTags.slice(0, 30),
+        existingTags: mode === 'item' ? existingTags.slice(0, 30) : [],
       },
     });
 
@@ -251,6 +253,17 @@ export const recognizeItemAndTags = async (
     console.warn('[aiVision] 이미지 분석 중 오류 발생:', err);
     return null;
   }
+};
+
+/**
+ * 수납처(가구/보관함) 사진에서 대표 수납처 이름을 자동 인식
+ */
+export const recognizeStorageName = async (
+  file: File
+): Promise<{ name: string | null; elapsedMs?: number } | null> => {
+  const result = await recognizeItemAndTags(file, [], 'storage');
+  if (!result) return null;
+  return { name: result.name, elapsedMs: result.elapsedMs };
 };
 
 /**

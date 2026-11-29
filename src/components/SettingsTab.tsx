@@ -9,12 +9,13 @@ import {
   Settings, MapPin, ChevronRight, ChevronDown, ArrowLeft, Plus, Trash2, Edit2, 
   Link2, CheckCircle2, AlertCircle, Loader2, Camera, X, RotateCcw,
   Cloud, Bell, AlertTriangle, UserX, User, Star,
-  KeyRound, Copy, Check, ShieldCheck
+  KeyRound, Copy, Check, ShieldCheck, Sparkles
 } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
 import { compressImage } from '../utils/imageCompressor';
+import { recognizeStorageName, isAiVisionConfigured } from '../services/aiVision';
 import { spaceCustomIcons, storageCustomIcons } from '../utils/iconLoader';
 import { generateHapticFeedback, share } from '@apps-in-toss/web-framework';
 import { triggerRewardedAd } from '../services/ads';
@@ -56,6 +57,36 @@ const SPACE_EMOJI_OPTIONS = [
 const STORAGE_EMOJI_OPTIONS = [
   '📦', '🗄️', '👔', '🥾', '📚', '❄️', '🥫', '🧴', '💊', '🛠️', '🧺', '💍', 
   '🍽️', '🍷', '🧸', '💼', '🔑', '🔌', '🌂', '🪜'
+];
+
+const SPACE_QUICK_PRESETS = [
+  { name: '거실', icon: '🛋️' },
+  { name: '안방', icon: '🛏️' },
+  { name: '주방', icon: '🍳' },
+  { name: '드레스룸', icon: '👔' },
+  { name: '서재', icon: '📚' },
+  { name: '베란다', icon: '🌿' },
+  { name: '현관', icon: '🚪' },
+  { name: '욕실', icon: '🚿' },
+  { name: '창고', icon: '📦' },
+  { name: '자동차', icon: '🚗' },
+];
+
+const STORAGE_QUICK_PRESETS = [
+  { name: '서랍장', icon: '🗄️' },
+  { name: '옷장', icon: '👔' },
+  { name: '책꽂이', icon: '📚' },
+  { name: '신발장', icon: '🥾' },
+  { name: '냉장고', icon: '❄️' },
+  { name: '싱크대 상부장', icon: '🍽️' },
+  { name: '팬트리 선반', icon: '🥫' },
+  { name: '리빙박스', icon: '📦' },
+  { name: '화장대', icon: '🧴' },
+  { name: '약통', icon: '💊' },
+];
+
+const SECTION_QUICK_PRESETS = [
+  '1단 (맨 위)', '2단', '3단', '상단', '중단', '하단', '왼쪽 칸', '오른쪽 칸', '위 서랍', '아래 서랍'
 ];
 
 
@@ -462,9 +493,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   // 2-2) 수납처 추가용
   const [locSelectedSpaceId, setLocSelectedSpaceId] = useState('');
   const [locStorageName, setLocStorageName] = useState('');
+  const locStorageNameRef = useRef(locStorageName);
+  useEffect(() => {
+    locStorageNameRef.current = locStorageName;
+  }, [locStorageName]);
   const [locStorageIcon, setLocStorageIcon] = useState('📦');
   const [locStorageImageFile, setLocStorageImageFile] = useState<File | null>(null);
   const [locStorageImagePreview, setLocStorageImagePreview] = useState<string | null>(null);
+  const [isAnalyzingStorageImage, setIsAnalyzingStorageImage] = useState(false);
+  const [storageAiElapsedMs, setStorageAiElapsedMs] = useState<number | null>(null);
 
   // 아이콘 선택용 바텀시트 모달 상태
   const [isSpaceIconSheetOpen, setIsSpaceIconSheetOpen] = useState(false);
@@ -486,6 +523,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [imagePickerTarget, setImagePickerTarget] = useState<'storage' | 'section' | 'editStorage' | 'editSection' | null>(null);
 
   const handleImageSelected = async (file: File) => {
+    const currentTarget = imagePickerTarget;
     let optimized = file;
     if (file.size > 250 * 1024) {
       try {
@@ -497,18 +535,38 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     const reader = new FileReader();
     reader.onloadend = () => {
       const result = reader.result as string;
-      if (imagePickerTarget === 'storage') {
+      if (currentTarget === 'storage') {
         setLocStorageImageFile(optimized);
         setLocStorageImagePreview(result);
-      } else if (imagePickerTarget === 'section') {
+      } else if (currentTarget === 'section') {
         setLocSectionImageFile(optimized);
         setLocSectionImagePreview(result);
-      } else if (imagePickerTarget === 'editStorage' || imagePickerTarget === 'editSection') {
+      } else if (currentTarget === 'editStorage' || currentTarget === 'editSection') {
         setEditLocImageFile(optimized);
         setEditLocImagePreview(result);
       }
     };
     reader.readAsDataURL(optimized);
+
+    // 2단계 수납처 사진 첨부 시 이름이 비어있으면 AI로 수납처 이름 자동 인식
+    if (currentTarget === 'storage' && !locStorageNameRef.current.trim() && isAiVisionConfigured()) {
+      setStorageAiElapsedMs(null);
+      setIsAnalyzingStorageImage(true);
+      try {
+        const aiResult = await recognizeStorageName(optimized);
+        if (aiResult?.name && !locStorageNameRef.current.trim()) {
+          setLocStorageName(aiResult.name);
+          if (typeof aiResult.elapsedMs === 'number') {
+            setStorageAiElapsedMs(aiResult.elapsedMs);
+          }
+          triggerHaptic('success');
+        }
+      } catch (err) {
+        console.warn('[SettingsTab] Storage AI recognition failed:', err);
+      } finally {
+        setIsAnalyzingStorageImage(false);
+      }
+    }
   };
 
   // 2-4) 보관위치 관리 아코디언 토글 상태
@@ -2691,6 +2749,45 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     onChange={(e) => setLocSpaceName(e.target.value)}
                     required
                   />
+                  {/* 원터치 추천 공간 칩 (타이핑 없이 1초 자동 입력) */}
+                  <div style={{ marginTop: '10px' }}>
+                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
+                      추천 공간 (누르면 이름과 아이콘이 자동 입력돼요)
+                    </span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {SPACE_QUICK_PRESETS.filter(p => !spaces.some(s => s.name === p.name)).map(preset => {
+                        const isSelected = locSpaceName === preset.name;
+                        return (
+                          <button
+                            key={preset.name}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tickWeak');
+                              setLocSpaceName(preset.name);
+                              setLocSpaceIcon(preset.icon);
+                            }}
+                            style={{
+                              padding: '6px 11px',
+                              borderRadius: '18px',
+                              border: '1px solid',
+                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                              color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                              fontSize: '13px',
+                              fontWeight: isSelected ? '700' : '600',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                          >
+                            <span>{preset.icon}</span>
+                            <span>{preset.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 <div>
@@ -2851,21 +2948,68 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label">수납처 이름 *</label>
-                  <input 
-                    type="text" 
-                    className="input-text"
-                    placeholder="예: 옷장 행거, 싱크대 상부장, 정리 리빙박스"
-                    value={locStorageName}
-                    onChange={(e) => setLocStorageName(e.target.value)}
-                    required
-                  />
+                  <div style={{ position: 'relative' }}>
+                    <input 
+                      type="text" 
+                      className="input-text"
+                      placeholder={isAnalyzingStorageImage ? "🤖 AI가 사진 속 수납처 이름을 분석하고 있어요..." : "예: 옷장 행거, 싱크대 상부장, 정리 리빙박스"}
+                      value={locStorageName}
+                      onChange={(e) => setLocStorageName(e.target.value)}
+                      style={{ paddingRight: isAnalyzingStorageImage ? '40px' : '14px' }}
+                      required
+                    />
+                    {isAnalyzingStorageImage && (
+                      <div style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', display: 'flex', alignItems: 'center' }}>
+                        <Loader2 size={18} className="animate-spin" color="var(--toss-blue)" />
+                      </div>
+                    )}
+                  </div>
+                  {/* 원터치 추천 수납처 칩 */}
+                  <div style={{ marginTop: '10px' }}>
+                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
+                      추천 수납처 (누르면 바로 입력돼요)
+                    </span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {STORAGE_QUICK_PRESETS.map(preset => {
+                        const isSelected = locStorageName === preset.name;
+                        return (
+                          <button
+                            key={preset.name}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tickWeak');
+                              setLocStorageName(preset.name);
+                              setLocStorageIcon(preset.icon);
+                            }}
+                            style={{
+                              padding: '6px 11px',
+                              borderRadius: '18px',
+                              border: '1px solid',
+                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                              color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                              fontSize: '13px',
+                              fontWeight: isSelected ? '700' : '600',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                          >
+                            <span>{preset.icon}</span>
+                            <span>{preset.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 {/* 수납처 사진 등록/변경 */}
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label" style={{ fontSize: '14px' }}>수납처 사진 등록 (선택)</label>
                   <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', display: 'block', marginBottom: '8px' }}>
-                    실제 사진을 첨부하면 수납처 썸네일로 활용됩니다. (미첨부 시 기본 수납함 아이콘 표시)
+                    사진을 첨부하면 AI가 수납처 이름을 자동으로 채워주고 썸네일로 활용됩니다.
                   </span>
                   {locStorageImagePreview ? (
                     <div style={{ position: 'relative', width: '100%', minHeight: '120px', height: 'auto', borderRadius: 'var(--radius-sm)', overflow: 'hidden', cursor: 'pointer' }}>
@@ -2895,7 +3039,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       </div>
                       <button 
                         type="button" 
-                        onClick={(e) => { e.stopPropagation(); setLocStorageImageFile(null); setLocStorageImagePreview(null); }}
+                        onClick={(e) => { e.stopPropagation(); setLocStorageImageFile(null); setLocStorageImagePreview(null); setStorageAiElapsedMs(null); }}
                         style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 2 }}
                       >
                         <X size={14} color="#fff" />
@@ -2904,10 +3048,34 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   ) : (
                     <div 
                       onClick={() => setImagePickerTarget('storage')}
-                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80px', height: 'auto', border: '2px dashed var(--border-medium)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', gap: '6px', background: 'var(--bg-subtle)' }}
+                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80px', height: 'auto', border: '2px dashed var(--border-medium)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', gap: '6px', background: 'var(--bg-subtle)', padding: '12px' }}
                     >
                       <Camera size={20} color="var(--text-tertiary)" />
-                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>수납처 사진 등록 (카메라 촬영 / 앨범 선택)</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '600' }}>수납처 사진 등록 (카메라 촬영 / 앨범 선택)</span>
+                      <span style={{ fontSize: '11.5px', color: 'var(--toss-blue)', fontWeight: '500', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <Sparkles size={11} /> 사진 등록 시 수납처 이름이 자동 입력됩니다
+                      </span>
+                    </div>
+                  )}
+                  {locStorageImagePreview && storageAiElapsedMs !== null && (
+                    <div style={{
+                      marginTop: '8px',
+                      padding: '6px 10px',
+                      borderRadius: '10px',
+                      background: 'var(--bg-subtle)',
+                      border: '1px solid var(--border-medium)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      fontSize: '12px',
+                      color: 'var(--text-secondary)',
+                    }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: 'var(--toss-blue)' }}>
+                        <Sparkles size={12} /> AI 분석 완료
+                      </span>
+                      <span style={{ fontFamily: 'monospace', fontSize: '11.5px', color: 'var(--text-tertiary)' }}>
+                        {(storageAiElapsedMs / 1000).toFixed(2)}초
+                      </span>
                     </div>
                   )}
                 </div>
@@ -3080,6 +3248,40 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     onChange={(e) => setLocSectionName(e.target.value)}
                     required
                   />
+                  {/* 원터치 추천 세부 위치 칩 */}
+                  <div style={{ marginTop: '10px' }}>
+                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
+                      추천 세부 위치 (누르면 바로 입력돼요)
+                    </span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {SECTION_QUICK_PRESETS.map(preset => {
+                        const isSelected = locSectionName === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tickWeak');
+                              setLocSectionName(preset);
+                            }}
+                            style={{
+                              padding: '6px 11px',
+                              borderRadius: '18px',
+                              border: '1px solid',
+                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                              color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                              fontSize: '13px',
+                              fontWeight: isSelected ? '700' : '600',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 {/* 세부위치 사진 등록/변경 */}

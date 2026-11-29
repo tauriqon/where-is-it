@@ -207,6 +207,7 @@ Deno.serve(async (req: Request) => {
 
     // 4. 요청 페이로드 검증
     const body = await req.json();
+    const mode = body?.mode === 'storage' ? 'storage' : 'item';
     const base64Data = typeof body?.base64Data === 'string' ? body.base64Data : '';
     const mimeType = typeof body?.mimeType === 'string' ? body.mimeType : 'image/jpeg';
     const rawExistingTags: unknown[] = Array.isArray(body?.existingTags) ? body.existingTags : [];
@@ -235,18 +236,28 @@ Deno.serve(async (req: Request) => {
         ? `사용자의 기존 태그 목록: [${existingTags.join(', ')}]. 기존 태그 목록 중 어울리는 것이 있다면 우선 활용하고, 필요시 어울리는 새 태그를 1~2개 추가해줘.`
         : '물건의 카테고리, 용도, 특성을 나타내는 간결한 한국어 태그 2~3개를 추천해줘.';
 
-    const requestBody = {
-      contents: [
-        {
-          parts: [
-            {
-              text: `이 사진 속 가장 중심이 되는 단일 물건을 분석하여 다음 JSON 형식으로만 정확히 답변해줘:
+    const promptText =
+      mode === 'storage'
+        ? `이 사진 속 수납 가구나 보관함(수납처)의 대표 명칭을 분석하여 다음 JSON 형식으로만 정확히 답변해줘:
+{
+  "name": "간결한 한국어 수납처 명칭 (1~3단어 내외, 예: 5단 서랍장, 붙박이장, 책꽂이, 신발장, 냉장고, 주방 상부장, 팬트리 선반, 리빙박스)",
+  "tags": []
+}
+마크다운 코드블록(\`\`\`json) 없이 오직 유효한 순수 JSON만 출력해.`
+        : `이 사진 속 가장 중심이 되는 단일 물건을 분석하여 다음 JSON 형식으로만 정확히 답변해줘:
 {
   "name": "간결한 한국어 대표 명사 (1~3단어 내외, 예: 무선 이어폰, 여권 지갑, 소화제, 손톱깎이)",
   "tags": ["태그1", "태그2", "태그3"]
 }
 ${existingTagsHint}
-마크다운 코드블록(\`\`\`json) 없이 오직 유효한 순수 JSON만 출력해.`,
+마크다운 코드블록(\`\`\`json) 없이 오직 유효한 순수 JSON만 출력해.`;
+
+    const requestBody = {
+      contents: [
+        {
+          parts: [
+            {
+              text: promptText,
             },
             {
               inline_data: {

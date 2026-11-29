@@ -770,25 +770,6 @@ export const AddTab: React.FC<AddTabProps> = ({
 
         {/* 스마트폰 카메라 연동 및 이미지 업로드 */}
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <label className="form-label" style={{ margin: 0 }}>물건 사진 등록</label>
-            <span style={{ 
-              fontSize: '12px', 
-              color: 'var(--toss-blue)', 
-              fontWeight: '600', 
-              display: 'inline-flex', 
-              alignItems: 'center', 
-              gap: '4px',
-              background: 'var(--toss-blue-light)',
-              padding: '2px 8px',
-              borderRadius: '12px'
-            }}>
-              <Sparkles size={12} /> 스마트 이름 & 태그 자동 입력
-            </span>
-          </div>
-          <p style={{ fontSize: '13px', color: 'var(--text-tertiary)', margin: '0 0 10px 0', lineHeight: '1.4' }}>
-            사진을 찍거나 올리면 AI가 물건 이름과 추천 태그를 자동으로 입력해 드려요.
-          </p>
           {imagePreview ? (
             <div style={{ position: 'relative', width: '100%', minHeight: '240px', height: 'auto', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
               <img 
