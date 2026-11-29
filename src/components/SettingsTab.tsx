@@ -847,8 +847,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         setExpandedStorages(prev => ({ ...prev, [locSelectedStorageId]: true }));
       }
 
-      // 단일 버튼 알림 창 (Cancel 버튼 제거, 단순 확인 버튼만 제공)
-      alert(`"${createdName}" ${createdTypeName}가 추가되었습니다!`);
+      // 블로킹 알림창 대신 성공 햅틱 + 2초 비차단 토스트로 즉시 전환
+      triggerHaptic('success');
+      const particle = createdTypeName === '공간' ? '이' : '가';
+      showToast(`"${createdName}" ${createdTypeName}${particle} 추가되었어요`, 2000, 'success');
 
       // 복귀 라우팅 처리 (AddTab에서 강제 이동해온 경우인지 판별)
       const redirectTab = sessionStorage.getItem('wii_location_add_redirect');
