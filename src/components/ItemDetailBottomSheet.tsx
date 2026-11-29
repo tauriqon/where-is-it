@@ -492,7 +492,7 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
         description: editDesc.trim(),
         tags: finalTags,
         image_url: finalImageUrl,
-        expiration_date: editHasExpiration && editExpirationDate ? editExpirationDate : undefined,
+        expiration_date: editHasExpiration ? (editExpirationDate || null) : null,
         is_private: editIsPrivate
       });
 
