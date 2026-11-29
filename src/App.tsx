@@ -695,8 +695,8 @@ const AppContent: React.FC = () => {
         )}
       </main>
 
-      {/* 2-1. 스크롤 최상단 이동(Top) 플로팅 버튼 (스크롤 40px 이상 내려갔을 때만 반투명 블러로 우측 하단 노출) */}
-      {!(activeTab === 'settings' && settingsSubPage === 'add') && (
+      {/* 2-1. 스크롤 최상단 이동(Top) 플로팅 버튼 (하단 고정 시트 화면에서는 숨김) */}
+      {!(activeTab === 'add' || (activeTab === 'settings' && settingsSubPage === 'add')) && (
         <button
           type="button"
           onClick={() => {
@@ -735,8 +735,8 @@ const AppContent: React.FC = () => {
         </button>
       )}
 
-      {/* 3. 하단 네비게이션 탭 바 (SettingsTab의 'add' 서브페이지 등록일 때만 네비게이션 바 숨김) */}
-      {!(activeTab === 'settings' && settingsSubPage === 'add') && (
+      {/* 3. 하단 네비게이션 탭 바 (물건 등록 / 보관위치 추가 하단 고정 시트 화면에서는 숨김) */}
+      {!(activeTab === 'add' || (activeTab === 'settings' && settingsSubPage === 'add')) && (
         <nav 
         style={{
           position: 'absolute',

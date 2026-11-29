@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Camera, Plus, X, Tag, Loader2, Check, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { Camera, Plus, X, Tag, Loader2, Check, ChevronDown, ChevronUp, ChevronRight, Sparkles } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
 import { ENABLE_FAMILY_SYNC } from '../version';
@@ -192,6 +192,9 @@ export const AddTab: React.FC<AddTabProps> = ({
 
   const [isUploading, setIsUploading] = useState(false);
   const [isImagePickerOpen, setIsImagePickerOpen] = useState(false);
+  // 스크롤 최소화용 접힘/펼침 상태 (선택 정보 & 3단계 위치 선택)
+  const [isExtraInfoOpen, setIsExtraInfoOpen] = useState(false);
+  const [isLocationPickerExpanded, setIsLocationPickerExpanded] = useState(false);
 
   const handleImageSelected = async (file: File) => {
     // 1) 모바일 WebKit 메모리 초과 방지: 고용량 이미지(카메라 원본 등) 선제적 압축
@@ -670,6 +673,8 @@ export const AddTab: React.FC<AddTabProps> = ({
       setHasExpiration(false);
       setExpirationDate('');
       setIsPrivate(false);
+      setIsExtraInfoOpen(false);
+      setIsLocationPickerExpanded(false);
 
       // 4) 최상단(Top)으로 부드럽게 스크롤하여 다음 물건 등록 준비
       scrollToTop();
@@ -815,16 +820,16 @@ export const AddTab: React.FC<AddTabProps> = ({
   ]);
 
   return (
-    <div className="page-transition" style={{ paddingBottom: '24px' }}>
+    <div className="page-transition" style={{ paddingBottom: '104px' }}>
       {/* 헤더 타이틀 */}
-      <div style={{ marginBottom: '20px' }}>
+      <div style={{ marginBottom: '14px' }}>
         <h2 className="h2-title" style={{ fontSize: '20px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
           <Plus size={20} color="var(--toss-blue)" />
           <span>물건 등록</span>
         </h2>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         
         {/* 물건 이름 */}
         <div className="form-group" style={{ marginBottom: 0 }}>
@@ -889,7 +894,7 @@ export const AddTab: React.FC<AddTabProps> = ({
         {/* 스마트폰 카메라 연동 및 이미지 업로드 */}
         <div className="form-group" style={{ marginBottom: 0 }}>
           {imagePreview ? (
-            <div style={{ position: 'relative', width: '100%', minHeight: '240px', height: 'auto', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
+            <div style={{ position: 'relative', width: '100%', height: '164px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', background: '#f8f9fa', border: '1px solid var(--border-medium)' }}>
               <img 
                 src={imagePreview} 
                 alt="preview" 
@@ -900,18 +905,18 @@ export const AddTab: React.FC<AddTabProps> = ({
               <button 
                 type="button" 
                 onClick={() => { setImageFile(null); setImagePreview(null); }}
-                style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
               >
-                <X size={18} color="#fff" />
+                <X size={16} color="#fff" />
               </button>
             </div>
           ) : (
             <div 
               onClick={() => setIsImagePickerOpen(true)}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '120px', height: 'auto', border: '2px dashed var(--border-medium)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', gap: '8px', background: 'var(--bg-subtle)', padding: '16px' }}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '96px', height: 'auto', border: '2px dashed var(--border-medium)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', gap: '6px', background: 'var(--bg-subtle)', padding: '12px' }}
             >
-              <Camera size={28} color="var(--text-tertiary)" />
-              <span style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '600' }}>
+              <Camera size={24} color="var(--text-tertiary)" />
+              <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)', fontWeight: '600' }}>
                 물건 사진 등록 (카메라 촬영 / 앨범 선택)
               </span>
               <span style={{ fontSize: '12px', color: 'var(--toss-blue)', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -943,21 +948,120 @@ export const AddTab: React.FC<AddTabProps> = ({
           )}
         </div>
 
-        {/* 3단계 위치 선택 시스템 */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px', background: 'var(--bg-subtle)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-medium)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '15px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관할 위치 지정 (3단계)</span>
-            {selectedSection && (
-              <span style={{ 
-                fontSize: '11px', 
-                color: 'var(--toss-blue)', 
-                background: 'var(--toss-blue-light)', 
-                padding: '2px 8px', 
-                borderRadius: '10px', 
-                fontWeight: '600' 
-              }}>
-                이전 위치 기억됨
+        {/* 3단계 위치 선택 시스템 (3단계 모두 선택된 경우 1줄 요약 카드로 컴팩트하게 표시) */}
+        {selectedSpace && selectedStorage && selectedSection && !isLocationPickerExpanded ? (
+          <div
+            onClick={() => {
+              triggerHaptic('tickWeak');
+              setIsLocationPickerExpanded(true);
+            }}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              padding: '13px 14px',
+              background: 'var(--bg-subtle)',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-medium)',
+              cursor: 'pointer'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>📍 보관 위치</span>
+                <span style={{
+                  fontSize: '11px',
+                  color: 'var(--toss-blue)',
+                  background: 'var(--toss-blue-light)',
+                  padding: '2px 7px',
+                  borderRadius: '10px',
+                  fontWeight: '600'
+                }}>
+                  자동 선택됨
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  triggerHaptic('tickWeak');
+                  setIsLocationPickerExpanded(true);
+                }}
+                style={{
+                  border: '1px solid rgba(49, 130, 246, 0.25)',
+                  background: '#fff',
+                  color: 'var(--toss-blue)',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  padding: '4px 10px',
+                  borderRadius: '12px',
+                  cursor: 'pointer'
+                }}
+              >
+                변경
+              </button>
+            </div>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '6px',
+              fontSize: '14.5px',
+              fontWeight: '700',
+              color: 'var(--text-primary)',
+              background: '#fff',
+              padding: '10px 12px',
+              borderRadius: '10px',
+              border: '1px solid var(--border-subtle)'
+            }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <EmojiIcon icon={selectedSpace.icon} size={16} />
+                <span>{selectedSpace.name}</span>
               </span>
+              <ChevronRight size={14} color="var(--text-tertiary)" />
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                {selectedStorage.image_url ? (
+                  <img src={selectedStorage.image_url} alt={selectedStorage.name} style={{ width: '16px', height: '16px', borderRadius: '3px', objectFit: 'contain' }} />
+                ) : (
+                  <EmojiIcon icon={selectedStorage.icon || '📦'} size={16} />
+                )}
+                <span>{selectedStorage.name}</span>
+              </span>
+              <ChevronRight size={14} color="var(--text-tertiary)" />
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--toss-blue)' }}>
+                {selectedSection.image_url ? (
+                  <img src={selectedSection.image_url} alt={selectedSection.name} style={{ width: '16px', height: '16px', borderRadius: '3px', objectFit: 'contain' }} />
+                ) : (
+                  <EmojiIcon icon={selectedSection.icon || '📍'} size={16} />
+                )}
+                <span>{selectedSection.name}</span>
+              </span>
+            </div>
+          </div>
+        ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px', background: 'var(--bg-subtle)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-medium)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '14.5px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관할 위치 지정 (3단계)</span>
+            {selectedSpace && selectedStorage && selectedSection && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tickWeak');
+                  setIsLocationPickerExpanded(false);
+                }}
+                style={{
+                  border: 'none',
+                  background: 'var(--toss-blue-light)',
+                  color: 'var(--toss-blue)',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  padding: '4px 10px',
+                  borderRadius: '10px',
+                  cursor: 'pointer'
+                }}
+              >
+                완료
+              </button>
             )}
           </div>
           
@@ -1341,6 +1445,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                             onClick={() => {
                               setSelectedSectionId(se.id); 
                               setIsSectionDropdownOpen(false);
+                              setIsLocationPickerExpanded(false);
                             }}
                             style={{ 
                               display: 'flex', 
@@ -1400,7 +1505,82 @@ export const AddTab: React.FC<AddTabProps> = ({
             </div>
           </div>
         </div>
+        )}
 
+        {/* 선택 항목 접힘/펼침 아코디언 (유통기한 · 수량 · 태그 · 메모) */}
+        <div style={{
+          border: '1px solid var(--border-medium)',
+          borderRadius: 'var(--radius-md)',
+          background: '#fff',
+          overflow: 'hidden'
+        }}>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('tickWeak');
+              setIsExtraInfoOpen(prev => !prev);
+            }}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              padding: '13px 14px',
+              border: 'none',
+              background: isExtraInfoOpen ? 'var(--bg-subtle)' : '#fff',
+              cursor: 'pointer',
+              textAlign: 'left'
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                  추가 정보 입력
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '500' }}>
+                  (선택)
+                </span>
+                {tags.length > 0 && (
+                  <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', padding: '2px 7px', borderRadius: '10px' }}>
+                    태그 {tags.length}
+                  </span>
+                )}
+                {quantity > 1 && (
+                  <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', background: 'var(--bg-subtle)', padding: '2px 7px', borderRadius: '10px' }}>
+                    수량 {quantity}
+                  </span>
+                )}
+                {hasExpiration && expirationDate && (
+                  <span style={{ fontSize: '11px', fontWeight: '700', color: '#d97706', background: '#fef3c7', padding: '2px 7px', borderRadius: '10px' }}>
+                    유통기한
+                  </span>
+                )}
+                {description.trim() && (
+                  <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', background: 'var(--bg-subtle)', padding: '2px 7px', borderRadius: '10px' }}>
+                    메모
+                  </span>
+                )}
+              </div>
+              {!isExtraInfoOpen && tags.length === 0 && quantity <= 1 && !(hasExpiration && expirationDate) && !description.trim() && (
+                <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
+                  유통기한 · 수량 · 태그 · 메모
+                </span>
+              )}
+            </div>
+            <ChevronDown
+              size={18}
+              color="var(--text-tertiary)"
+              style={{
+                flexShrink: 0,
+                transform: isExtraInfoOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.2s ease'
+              }}
+            />
+          </button>
+
+          {isExtraInfoOpen && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', padding: '16px 14px', borderTop: '1px solid var(--border-subtle)' }}>
         {/* 유통기한 등록 */}
         <div className="form-group" style={{ marginBottom: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
@@ -1826,23 +2006,33 @@ export const AddTab: React.FC<AddTabProps> = ({
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
+            </div>
+          )}
+        </div>
 
-        {/* 하단 액션 버튼 (취소 및 저장) */}
-        <div style={{ display: 'flex', gap: '12px', marginTop: '12px', paddingBottom: '20px' }}>
-          <button 
-            type="button" 
-            onClick={handleCancel}
-            className="btn-secondary"
-            disabled={isUploading}
-            style={{ flex: 1, minHeight: '52px', height: 'auto', fontSize: '16px', fontWeight: '600' }}
-          >
-            취소
-          </button>
+        {/* 하단 고정 액션 버튼 바 ([저장] [취소] - 스크롤 없이 즉시 저장 가능) */}
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            background: 'rgba(255, 255, 255, 0.95)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            borderTop: '1px solid var(--border-medium)',
+            padding: '12px 16px',
+            paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
+            display: 'flex',
+            gap: '10px',
+            zIndex: 990
+          }}
+        >
           <button 
             type="submit" 
             className="btn-primary" 
             disabled={isUploading}
-            style={{ flex: 1, minHeight: '52px', height: 'auto', fontSize: '16px', fontWeight: '600' }}
+            style={{ flex: 2, minHeight: '52px', height: 'auto', fontSize: '16px', fontWeight: '700' }}
           >
             {isUploading ? (
               <>
@@ -1852,6 +2042,15 @@ export const AddTab: React.FC<AddTabProps> = ({
             ) : (
               '저장'
             )}
+          </button>
+          <button 
+            type="button" 
+            onClick={handleCancel}
+            className="btn-secondary"
+            disabled={isUploading}
+            style={{ flex: 1, minHeight: '52px', height: 'auto', fontSize: '16px', fontWeight: '600' }}
+          >
+            취소
           </button>
         </div>
 
