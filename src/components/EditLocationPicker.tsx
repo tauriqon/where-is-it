@@ -100,6 +100,18 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
 
   // 사진 선택 바텀시트 타겟
   const [imagePickerTarget, setImagePickerTarget] = useState<'storage' | 'section' | null>(null);
+  const activeDropdownRef = useRef<HTMLDivElement>(null);
+
+  // 드롭다운 오픈 시 고정 푸터 위로 목록 전체가 보이도록 자동 스크롤
+  useEffect(() => {
+    if (!openDropdown) return;
+    const rafId = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        activeDropdownRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [openDropdown]);
 
   const selectedSpace = spaces.find(s => s.id === spaceId);
   const selectedStorage = storages.find(st => st.id === storageId);
@@ -364,46 +376,55 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
             </div>
 
             {openDropdown === 'space' && (
-              <>
-                <div onClick={() => setOpenDropdown(null)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }} />
-                <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: '#fff', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', zIndex: 1000, maxHeight: '200px', overflowY: 'auto' }}>
-                  {spaces.length === 0 ? (
-                    <div style={{ padding: '12px', fontSize: '13px', color: 'var(--text-tertiary)', textAlign: 'center' }}>등록된 공간이 없습니다.</div>
-                  ) : (
-                    spaces.map(s => {
-                      const isSelected = spaceId === s.id;
-                      return (
-                        <div
-                          key={s.id}
-                          onClick={() => {
-                            onChangeSpaceId(s.id);
-                            onChangeStorageId('');
-                            onChangeSectionId('');
-                            setOpenDropdown(null);
-                            if (addingType === 'space') resetAddForms();
-                          }}
-                          style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', cursor: 'pointer', fontSize: '14px', background: isSelected ? 'var(--toss-blue-light)' : '#fff', borderBottom: '1px solid var(--border-subtle)' }}
-                        >
-                          <EmojiIcon icon={s.icon} size={18} />
-                          <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>{s.name}</span>
-                          {isSelected && <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />}
-                        </div>
-                      );
-                    })
-                  )}
-                  <div
-                    onClick={() => {
-                      triggerHaptic('tickWeak');
-                      setOpenDropdown(null);
-                      resetAddForms();
-                      setAddingType('space');
-                    }}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '700', color: 'var(--toss-blue)', background: '#f8faff', borderTop: '1px solid var(--border-subtle)' }}
-                  >
-                    <Plus size={15} /> 새 공간 추가하기
-                  </div>
+              <div
+                ref={activeDropdownRef}
+                style={{
+                  marginTop: '6px',
+                  background: '#fff',
+                  border: '1px solid var(--border-medium)',
+                  borderRadius: '10px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.06)',
+                  maxHeight: '210px',
+                  overflowY: 'auto',
+                  WebkitOverflowScrolling: 'touch'
+                }}
+              >
+                {spaces.length === 0 ? (
+                  <div style={{ padding: '12px', fontSize: '13px', color: 'var(--text-tertiary)', textAlign: 'center' }}>등록된 공간이 없습니다.</div>
+                ) : (
+                  spaces.map(s => {
+                    const isSelected = spaceId === s.id;
+                    return (
+                      <div
+                        key={s.id}
+                        onClick={() => {
+                          onChangeSpaceId(s.id);
+                          onChangeStorageId('');
+                          onChangeSectionId('');
+                          setOpenDropdown(null);
+                          if (addingType === 'space') resetAddForms();
+                        }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', cursor: 'pointer', fontSize: '14px', background: isSelected ? 'var(--toss-blue-light)' : '#fff', borderBottom: '1px solid var(--border-subtle)' }}
+                      >
+                        <EmojiIcon icon={s.icon} size={18} />
+                        <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>{s.name}</span>
+                        {isSelected && <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />}
+                      </div>
+                    );
+                  })
+                )}
+                <div
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setOpenDropdown(null);
+                    resetAddForms();
+                    setAddingType('space');
+                  }}
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '11px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '700', color: 'var(--toss-blue)', background: '#f8faff', borderTop: '1px solid var(--border-subtle)' }}
+                >
+                  <Plus size={15} /> 새 공간 추가하기
                 </div>
-              </>
+              </div>
             )}
           </div>
 
@@ -530,49 +551,58 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
             </div>
 
             {openDropdown === 'storage' && spaceId && (
-              <>
-                <div onClick={() => setOpenDropdown(null)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }} />
-                <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: '#fff', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', zIndex: 1000, maxHeight: '200px', overflowY: 'auto' }}>
-                  {availableStorages.length === 0 ? (
-                    <div style={{ padding: '12px', fontSize: '13px', color: 'var(--text-tertiary)', textAlign: 'center' }}>이 공간에 등록된 수납처가 없습니다.</div>
-                  ) : (
-                    availableStorages.map(st => {
-                      const isSelected = storageId === st.id;
-                      return (
-                        <div
-                          key={st.id}
-                          onClick={() => {
-                            onChangeStorageId(st.id);
-                            onChangeSectionId('');
-                            setOpenDropdown(null);
-                            if (addingType === 'storage') resetAddForms();
-                          }}
-                          style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', cursor: 'pointer', fontSize: '14px', background: isSelected ? 'var(--toss-blue-light)' : '#fff', borderBottom: '1px solid var(--border-subtle)' }}
-                        >
-                          {st.image_url ? (
-                            <img src={st.image_url} alt={st.name} style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
-                          ) : (
-                            <EmojiIcon icon={st.icon || '📦'} size={18} />
-                          )}
-                          <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>{st.name}</span>
-                          {isSelected && <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />}
-                        </div>
-                      );
-                    })
-                  )}
-                  <div
-                    onClick={() => {
-                      triggerHaptic('tickWeak');
-                      setOpenDropdown(null);
-                      resetAddForms();
-                      setAddingType('storage');
-                    }}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '700', color: 'var(--toss-blue)', background: '#f8faff', borderTop: '1px solid var(--border-subtle)' }}
-                  >
-                    <Plus size={15} /> 새 수납처 추가하기
-                  </div>
+              <div
+                ref={activeDropdownRef}
+                style={{
+                  marginTop: '6px',
+                  background: '#fff',
+                  border: '1px solid var(--border-medium)',
+                  borderRadius: '10px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.06)',
+                  maxHeight: '210px',
+                  overflowY: 'auto',
+                  WebkitOverflowScrolling: 'touch'
+                }}
+              >
+                {availableStorages.length === 0 ? (
+                  <div style={{ padding: '12px', fontSize: '13px', color: 'var(--text-tertiary)', textAlign: 'center' }}>이 공간에 등록된 수납처가 없습니다.</div>
+                ) : (
+                  availableStorages.map(st => {
+                    const isSelected = storageId === st.id;
+                    return (
+                      <div
+                        key={st.id}
+                        onClick={() => {
+                          onChangeStorageId(st.id);
+                          onChangeSectionId('');
+                          setOpenDropdown(null);
+                          if (addingType === 'storage') resetAddForms();
+                        }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', cursor: 'pointer', fontSize: '14px', background: isSelected ? 'var(--toss-blue-light)' : '#fff', borderBottom: '1px solid var(--border-subtle)' }}
+                      >
+                        {st.image_url ? (
+                          <img src={st.image_url} alt={st.name} style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
+                        ) : (
+                          <EmojiIcon icon={st.icon || '📦'} size={18} />
+                        )}
+                        <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>{st.name}</span>
+                        {isSelected && <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />}
+                      </div>
+                    );
+                  })
+                )}
+                <div
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setOpenDropdown(null);
+                    resetAddForms();
+                    setAddingType('storage');
+                  }}
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '11px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '700', color: 'var(--toss-blue)', background: '#f8faff', borderTop: '1px solid var(--border-subtle)' }}
+                >
+                  <Plus size={15} /> 새 수납처 추가하기
                 </div>
-              </>
+              </div>
             )}
           </div>
 
@@ -702,49 +732,58 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
             </div>
 
             {openDropdown === 'section' && storageId && (
-              <>
-                <div onClick={() => setOpenDropdown(null)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }} />
-                <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: '#fff', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', zIndex: 1000, maxHeight: '200px', overflowY: 'auto' }}>
-                  {availableSections.length === 0 ? (
-                    <div style={{ padding: '12px', fontSize: '13px', color: 'var(--text-tertiary)', textAlign: 'center' }}>이 수납처에 등록된 세부위치가 없습니다.</div>
-                  ) : (
-                    availableSections.map(se => {
-                      const isSelected = sectionId === se.id;
-                      return (
-                        <div
-                          key={se.id}
-                          onClick={() => {
-                            onChangeSectionId(se.id);
-                            setOpenDropdown(null);
-                            if (addingType === 'section') resetAddForms();
-                            onExpandedChange(false);
-                          }}
-                          style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', cursor: 'pointer', fontSize: '14px', background: isSelected ? 'var(--toss-blue-light)' : '#fff', borderBottom: '1px solid var(--border-subtle)' }}
-                        >
-                          {se.image_url ? (
-                            <img src={se.image_url} alt={se.name} style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
-                          ) : (
-                            <EmojiIcon icon={se.icon || '📍'} size={18} />
-                          )}
-                          <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>{se.name}</span>
-                          {isSelected && <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />}
-                        </div>
-                      );
-                    })
-                  )}
-                  <div
-                    onClick={() => {
-                      triggerHaptic('tickWeak');
-                      setOpenDropdown(null);
-                      resetAddForms();
-                      setAddingType('section');
-                    }}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '700', color: 'var(--toss-blue)', background: '#f8faff', borderTop: '1px solid var(--border-subtle)' }}
-                  >
-                    <Plus size={15} /> 새 세부위치 추가하기
-                  </div>
+              <div
+                ref={activeDropdownRef}
+                style={{
+                  marginTop: '6px',
+                  background: '#fff',
+                  border: '1px solid var(--border-medium)',
+                  borderRadius: '10px',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.06)',
+                  maxHeight: '210px',
+                  overflowY: 'auto',
+                  WebkitOverflowScrolling: 'touch'
+                }}
+              >
+                {availableSections.length === 0 ? (
+                  <div style={{ padding: '12px', fontSize: '13px', color: 'var(--text-tertiary)', textAlign: 'center' }}>이 수납처에 등록된 세부위치가 없습니다.</div>
+                ) : (
+                  availableSections.map(se => {
+                    const isSelected = sectionId === se.id;
+                    return (
+                      <div
+                        key={se.id}
+                        onClick={() => {
+                          onChangeSectionId(se.id);
+                          setOpenDropdown(null);
+                          if (addingType === 'section') resetAddForms();
+                          onExpandedChange(false);
+                        }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', cursor: 'pointer', fontSize: '14px', background: isSelected ? 'var(--toss-blue-light)' : '#fff', borderBottom: '1px solid var(--border-subtle)' }}
+                      >
+                        {se.image_url ? (
+                          <img src={se.image_url} alt={se.name} style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
+                        ) : (
+                          <EmojiIcon icon={se.icon || '📍'} size={18} />
+                        )}
+                        <span style={{ fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>{se.name}</span>
+                        {isSelected && <Check size={16} color="var(--toss-blue)" style={{ marginLeft: 'auto' }} />}
+                      </div>
+                    );
+                  })
+                )}
+                <div
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setOpenDropdown(null);
+                    resetAddForms();
+                    setAddingType('section');
+                  }}
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '11px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '700', color: 'var(--toss-blue)', background: '#f8faff', borderTop: '1px solid var(--border-subtle)' }}
+                >
+                  <Plus size={15} /> 새 세부위치 추가하기
                 </div>
-              </>
+              </div>
             )}
           </div>
 
