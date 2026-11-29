@@ -197,16 +197,6 @@ export const AddTab: React.FC<AddTabProps> = ({
   const [isLocationPickerExpanded, setIsLocationPickerExpanded] = useState(false);
   const activeLocationDropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!isSpaceDropdownOpen && !isStorageDropdownOpen && !isSectionDropdownOpen) return;
-    const rafId = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        activeLocationDropdownRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      });
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [isSpaceDropdownOpen, isStorageDropdownOpen, isSectionDropdownOpen]);
-
   const handleImageSelected = async (file: File) => {
     // 1) 모바일 WebKit 메모리 초과 방지: 고용량 이미지(카메라 원본 등) 선제적 압축
     let optimizedFile = file;
@@ -337,6 +327,17 @@ export const AddTab: React.FC<AddTabProps> = ({
   const [isSpaceDropdownOpen, setIsSpaceDropdownOpen] = useState(false);
   const [isStorageDropdownOpen, setIsStorageDropdownOpen] = useState(false);
   const [isSectionDropdownOpen, setIsSectionDropdownOpen] = useState(false);
+
+  // 보관위치 드롭다운 오픈 시 하단 고정 버튼 위로 목록이 보이도록 자동 스크롤
+  useEffect(() => {
+    if (!isSpaceDropdownOpen && !isStorageDropdownOpen && !isSectionDropdownOpen) return;
+    const rafId = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        activeLocationDropdownRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [isSpaceDropdownOpen, isStorageDropdownOpen, isSectionDropdownOpen]);
 
   const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
 
