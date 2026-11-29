@@ -216,7 +216,35 @@ export const showUndoToast = (options: UndoToastOptions) => {
   textArea.appendChild(msgSpan);
   textArea.appendChild(countdownSpan);
 
-  // Right Undo Button
+  // Right Action Buttons ([바로 삭제] + [실행 취소])
+  const actionGroup = document.createElement('div');
+  actionGroup.style.cssText = `
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  `;
+
+  const commitNowBtn = document.createElement('button');
+  commitNowBtn.type = 'button';
+  commitNowBtn.textContent = '바로 삭제';
+  commitNowBtn.style.cssText = `
+    background: rgba(240, 68, 82, 0.18);
+    color: #ff6b78;
+    border: 1px solid rgba(240, 68, 82, 0.35);
+    padding: 7px 10px;
+    border-radius: 11px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, background 0.15s ease;
+  `;
+  commitNowBtn.onmousedown = () => { commitNowBtn.style.transform = 'scale(0.95)'; };
+  commitNowBtn.onmouseup = () => { commitNowBtn.style.transform = 'scale(1)'; };
+  commitNowBtn.ontouchstart = () => { commitNowBtn.style.transform = 'scale(0.95)'; };
+  commitNowBtn.ontouchend = () => { commitNowBtn.style.transform = 'scale(1)'; };
+
   const undoBtn = document.createElement('button');
   undoBtn.type = 'button';
   undoBtn.textContent = undoButtonText;
@@ -224,9 +252,9 @@ export const showUndoToast = (options: UndoToastOptions) => {
     background: #3182f6;
     color: #ffffff;
     border: none;
-    padding: 7px 13px;
+    padding: 7px 11px;
     border-radius: 11px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
     flex-shrink: 0;
@@ -238,6 +266,9 @@ export const showUndoToast = (options: UndoToastOptions) => {
   undoBtn.onmouseup = () => { undoBtn.style.transform = 'scale(1)'; };
   undoBtn.ontouchstart = () => { undoBtn.style.transform = 'scale(0.95)'; };
   undoBtn.ontouchend = () => { undoBtn.style.transform = 'scale(1)'; };
+
+  actionGroup.appendChild(commitNowBtn);
+  actionGroup.appendChild(undoBtn);
 
   // Bottom Progress line
   const progressBar = document.createElement('div');
@@ -252,7 +283,7 @@ export const showUndoToast = (options: UndoToastOptions) => {
   `;
 
   toast.appendChild(textArea);
-  toast.appendChild(undoBtn);
+  toast.appendChild(actionGroup);
   toast.appendChild(progressBar);
   container.appendChild(toast);
 
@@ -311,6 +342,12 @@ export const showUndoToast = (options: UndoToastOptions) => {
       console.warn('[UndoToast] Error executing undo:', err);
       showToast('실행 취소 중 오류가 발생했습니다.', 2500, 'warning');
     }
+  };
+
+  commitNowBtn.onclick = (e) => {
+    e.stopPropagation();
+    safeHaptic('basicMedium');
+    doCommit();
   };
 
   undoBtn.onclick = (e) => {

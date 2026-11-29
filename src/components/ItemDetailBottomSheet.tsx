@@ -8,6 +8,8 @@ import { generateHapticFeedback } from '@apps-in-toss/web-framework';
 import { getExpirationBadgeInfo } from '../utils/expiration';
 import { DEFAULT_SPACE_ICONS } from '../utils/iconLoader';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
+import InlineDeleteConfirmBar from './InlineDeleteConfirmBar';
+import { showToast } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
 
 const triggerHaptic = (
@@ -60,6 +62,7 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
 
   // 수정 상태 관리
   const [isEditing, setIsEditing] = useState(false);
+  const [isPendingDelete, setIsPendingDelete] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editQty, setEditQty] = useState(1);
@@ -132,13 +135,16 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
     setNewSectionImagePreview(null);
   };
 
-  // 시트가 닫히거나 itemId가 바뀌면 수정 모드 해제
+  // 시트가 닫히거나 itemId가 바뀌면 수정/삭제 대기 모드 해제
   useEffect(() => {
     if (!isOpen) {
       setIsEditing(false);
+      setIsPendingDelete(false);
       handleCancelSpaceAdd();
       handleCancelStorageAdd();
       handleCancelSectionAdd();
+    } else {
+      setIsPendingDelete(false);
     }
   }, [isOpen, itemId]);
 
@@ -390,14 +396,16 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
     }, 10);
   };
 
-  const handleDeleteItem = async (id: string) => {
-    if (window.confirm('이 물건을 삭제하시겠습니까?')) {
-      try {
-        onClose();
-        await deleteItem(id);
-      } catch (err: any) {
-        alert('삭제 실패: ' + err.message);
-      }
+  const handleConfirmDeleteItem = async (id: string, itemName?: string) => {
+    try {
+      await deleteItem(id, false);
+      triggerHaptic('success');
+      setIsPendingDelete(false);
+      onClose();
+      showToast(`"${itemName || '물건'}" 삭제가 완료되었어요`, 2000, 'success');
+    } catch (err: any) {
+      setIsPendingDelete(false);
+      alert('삭제 실패: ' + err.message);
     }
   };
 
@@ -1861,25 +1869,40 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
               </div>
             )}
 
-            {/* 액션 관리 영역 ([수정하기] 중심 비율) */}
-            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-              <button
-                onClick={handleStartEdit}
-                className="btn-primary"
-                style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
-              >
-                수정하기
-              </button>
-              <button
-                onClick={() => handleDeleteItem(currentItem.id)}
-                className="btn-secondary"
-                style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600', background: 'var(--accent-red-light)', color: 'var(--accent-red)', border: 'none' }}
-                onMouseEnter={(e) => e.currentTarget.style.background = '#ffd1d1'}
-                onMouseLeave={(e) => e.currentTarget.style.background = 'var(--accent-red-light)'}
-              >
-                <Trash2 size={15} /> 삭제
-              </button>
-            </div>
+            {/* 액션 관리 영역 ([수정하기] / [삭제] 또는 인라인 5초 삭제 유예 바) */}
+            {isPendingDelete ? (
+              <InlineDeleteConfirmBar
+                itemName={currentItem.name}
+                durationSec={5}
+                onConfirmDelete={() => handleConfirmDeleteItem(currentItem.id, currentItem.name)}
+                onCancel={() => setIsPendingDelete(false)}
+              />
+            ) : (
+              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                <button
+                  onClick={() => {
+                    setIsPendingDelete(false);
+                    handleStartEdit();
+                  }}
+                  className="btn-primary"
+                  style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
+                >
+                  수정하기
+                </button>
+                <button
+                  onClick={() => {
+                    triggerHaptic('tickMedium');
+                    setIsPendingDelete(true);
+                  }}
+                  className="btn-secondary"
+                  style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600', background: 'var(--accent-red-light)', color: 'var(--accent-red)', border: 'none' }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = '#ffd1d1'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'var(--accent-red-light)'}
+                >
+                  <Trash2 size={15} /> 삭제
+                </button>
+              </div>
+            )}
 
           </div>
         )
