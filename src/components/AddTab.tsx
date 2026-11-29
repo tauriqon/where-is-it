@@ -924,26 +924,22 @@ export const AddTab: React.FC<AddTabProps> = ({
               </span>
             </div>
           )}
-          {imagePreview && aiAnalysisMeta && (
-            <div style={{
-              marginTop: '8px',
-              padding: '6px 10px',
-              borderRadius: '10px',
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--border-medium)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '8px',
-              fontSize: '12px',
-              color: 'var(--text-secondary)',
-            }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: 'var(--toss-blue)' }}>
-                <Sparkles size={12} /> AI 분석 완료
-              </span>
-              <span style={{ fontFamily: 'monospace', fontSize: '11.5px', color: 'var(--text-tertiary)' }}>
-                {(aiAnalysisMeta.elapsedMs / 1000).toFixed(2)}초
-              </span>
+          {imagePreview && (
+            <div
+              onClick={() => setIsImagePickerOpen(true)}
+              style={{
+                marginTop: '6px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+                fontSize: '12px',
+                color: 'var(--text-tertiary)',
+                cursor: 'pointer'
+              }}
+            >
+              <Camera size={12} color="var(--text-tertiary)" />
+              <span>사진을 터치하면 다시 촬영하거나 변경할 수 있어요</span>
             </div>
           )}
         </div>
@@ -1580,12 +1576,21 @@ export const AddTab: React.FC<AddTabProps> = ({
           </button>
 
           {isExtraInfoOpen && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', padding: '16px 14px', borderTop: '1px solid var(--border-subtle)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px', borderTop: '1px solid var(--border-subtle)' }}>
         {/* 유통기한 등록 */}
-        <div className="form-group" style={{ marginBottom: 0 }}>
+        <div
+          className="form-group"
+          style={{
+            marginBottom: 0,
+            padding: '12px 14px',
+            background: 'var(--bg-subtle)',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid var(--border-medium)'
+          }}
+        >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <label className="form-label" style={{ margin: 0 }}>유통기한</label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '14px', fontWeight: '600', color: 'var(--text-secondary)', userSelect: 'none' }}>
+            <label className="form-label" style={{ margin: 0, fontSize: '14px' }}>유통기한</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', userSelect: 'none' }}>
               <input 
                 type="checkbox" 
                 checked={!hasExpiration} 
@@ -1607,19 +1612,19 @@ export const AddTab: React.FC<AddTabProps> = ({
               className="input-text"
               value={expirationDate}
               onChange={(e) => setExpirationDate(e.target.value)}
-              style={{ minHeight: '48px', height: 'auto', padding: '0 16px' }}
+              style={{ minHeight: '44px', height: 'auto', padding: '0 14px', background: '#fff' }}
             />
           ) : (
             <div style={{
-              minHeight: '48px', height: 'auto',
+              minHeight: '44px', height: 'auto',
               border: '1px solid var(--border-medium)',
               borderRadius: 'var(--radius-sm)',
-              background: 'var(--bg-subtle)',
+              background: '#fff',
               color: 'var(--text-tertiary)',
               display: 'flex',
               alignItems: 'center',
-              padding: '0 16px',
-              fontSize: '15px',
+              padding: '0 14px',
+              fontSize: '14px',
               fontWeight: '500'
             }}>
               유통기한 정보가 등록되지 않습니다 (N/A)
@@ -1633,14 +1638,15 @@ export const AddTab: React.FC<AddTabProps> = ({
             <div style={{
               display: 'flex',
               alignItems: 'center',
-              justify: 'space-between',
-              padding: '14px 16px',
+              justifyContent: 'space-between',
+              gap: '10px',
+              padding: '12px 14px',
               background: 'var(--bg-subtle)',
               borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--border-medium)'
             }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <span style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-primary)' }}>
+                <span style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>
                   🔒 개인 물건 (가족 공유 시 숨기기)
                 </span>
                 <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
@@ -1660,21 +1666,47 @@ export const AddTab: React.FC<AddTabProps> = ({
           </div>
         )}
 
-        {/* 수량 */}
-        <div className="form-group" style={{ marginBottom: 0 }}>
-          <label className="form-label">수량</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        {/* 수량 (컴팩트 1줄 그룹 카드) */}
+        <div
+          className="form-group"
+          style={{
+            marginBottom: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '10px 14px',
+            background: 'var(--bg-subtle)',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid var(--border-medium)'
+          }}
+        >
+          <label className="form-label" style={{ margin: 0, fontSize: '14px' }}>수량</label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button 
               type="button"
               onClick={() => {
                 triggerHaptic('basicMedium');
                 setQuantity(prev => Math.max(1, prev - 1));
               }}
-              style={{ border: 'none', background: 'var(--bg-input)', width: '40px', height: '40px', borderRadius: '50%', fontWeight: 'bold', fontSize: '20px', cursor: 'pointer' }}
+              style={{
+                border: '1px solid var(--border-medium)',
+                background: '#fff',
+                color: 'var(--toss-blue)',
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                fontWeight: '700',
+                fontSize: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                padding: 0
+              }}
             >
               -
             </button>
-            <span style={{ fontSize: '20px', fontWeight: '700', minWidth: '30px', textAlign: 'center' }}>
+            <span style={{ fontSize: '16px', fontWeight: '700', minWidth: '24px', textAlign: 'center', color: 'var(--text-primary)' }}>
               {quantity}
             </span>
             <button 
@@ -1683,26 +1715,51 @@ export const AddTab: React.FC<AddTabProps> = ({
                 triggerHaptic('basicMedium');
                 setQuantity(prev => prev + 1);
               }}
-              style={{ border: 'none', background: 'var(--bg-input)', width: '40px', height: '40px', borderRadius: '50%', fontWeight: 'bold', fontSize: '20px', cursor: 'pointer' }}
+              style={{
+                border: '1px solid var(--border-medium)',
+                background: '#fff',
+                color: 'var(--toss-blue)',
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                fontWeight: '700',
+                fontSize: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                padding: 0
+              }}
             >
               +
             </button>
           </div>
         </div>
 
-        {/* 태그 등록 */}
-        <div className="form-group" style={{ marginBottom: 0 }}>
-          <label className="form-label">태그 (쉼표 혹은 엔터로 구분)</label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-            {tags.map(t => (
-              <span key={t} className="badge badge-blue" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px' }}>
-                <Tag size={12} /> {t}
-                <button type="button" onClick={() => handleRemoveTag(t)} style={{ border: 'none', background: 'none', display: 'flex', cursor: 'pointer' }}>
-                  <X size={12} color="var(--toss-blue)" />
-                </button>
-              </span>
-            ))}
-          </div>
+        {/* 태그 등록 (독립 그룹 카드) */}
+        <div
+          className="form-group"
+          style={{
+            marginBottom: 0,
+            padding: '12px 14px',
+            background: 'var(--bg-subtle)',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid var(--border-medium)'
+          }}
+        >
+          <label className="form-label" style={{ fontSize: '14px', marginBottom: '8px' }}>태그 (쉼표 혹은 엔터로 구분)</label>
+          {tags.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+              {tags.map(t => (
+                <span key={t} className="badge badge-blue" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 9px' }}>
+                  <Tag size={12} /> {t}
+                  <button type="button" onClick={() => handleRemoveTag(t)} style={{ border: 'none', background: 'none', display: 'flex', cursor: 'pointer', padding: 0 }}>
+                    <X size={12} color="var(--toss-blue)" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
               <input 
@@ -1714,7 +1771,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={handleAddTag}
-                style={{ width: '100%', minHeight: '46px', height: '46px', paddingLeft: '14px', paddingRight: tagInput ? '38px' : '14px', fontSize: '15px' }}
+                style={{ width: '100%', minHeight: '42px', height: '42px', paddingLeft: '12px', paddingRight: tagInput ? '36px' : '12px', fontSize: '14px', background: '#fff' }}
               />
               {tagInput && (
                 <button
@@ -1768,10 +1825,10 @@ export const AddTab: React.FC<AddTabProps> = ({
               className="btn-secondary"
               style={{
                 width: 'auto',
-                minWidth: '68px',
-                minHeight: '46px',
-                height: '46px',
-                padding: '0 16px',
+                minWidth: '64px',
+                minHeight: '42px',
+                height: '42px',
+                padding: '0 14px',
                 flexShrink: 0,
                 fontWeight: '700',
                 fontSize: '14px',
@@ -1995,12 +2052,21 @@ export const AddTab: React.FC<AddTabProps> = ({
           )}
         </div>
 
-        {/* 상세 설명 */}
-        <div className="form-group" style={{ marginBottom: 0 }}>
-          <label className="form-label">설명 및 메모</label>
+        {/* 상세 설명 (독립 그룹 카드) */}
+        <div
+          className="form-group"
+          style={{
+            marginBottom: 0,
+            padding: '12px 14px',
+            background: 'var(--bg-subtle)',
+            borderRadius: 'var(--radius-sm)',
+            border: '1px solid var(--border-medium)'
+          }}
+        >
+          <label className="form-label" style={{ fontSize: '14px', marginBottom: '8px' }}>설명 및 메모</label>
           <textarea 
             className="input-text"
-            style={{ minHeight: '80px', resize: 'vertical' }}
+            style={{ minHeight: '76px', resize: 'vertical', background: '#fff' }}
             placeholder="물건에 대한 설명이나 메모를 남겨보세요."
             value={description}
             onChange={(e) => setDescription(e.target.value)}
