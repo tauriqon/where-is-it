@@ -30,6 +30,42 @@ const triggerHaptic = (
   }
 };
 
+const DRAFT_IMAGE_STORAGE_KEY = 'wii_add_item_draft_image';
+
+// 탭 언마운트(새 공간/수납처 추가 화면 왕복) 시에도 사진 File과 미리보기를 0ms 무손실 보존하는 모듈 메모리 캐시
+let pendingDraftImageCache: {
+  file: File | null;
+  preview: string | null;
+  aiMeta: { model: string | null; elapsedMs: number } | null;
+} | null = null;
+
+const clearDraftImageStore = () => {
+  pendingDraftImageCache = null;
+  try {
+    sessionStorage.removeItem(DRAFT_IMAGE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+};
+
+const dataUrlToRestoredFile = (dataUrl: string): File | null => {
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return null;
+    const header = dataUrl.slice(0, commaIdx);
+    const mimeMatch = header.match(/data:([^;]+);/i);
+    const mime = mimeMatch?.[1] || 'image/jpeg';
+    const bstr = atob(dataUrl.slice(commaIdx + 1));
+    const u8arr = new Uint8Array(bstr.length);
+    for (let i = 0; i < bstr.length; i++) {
+      u8arr[i] = bstr.charCodeAt(i);
+    }
+    return new File([u8arr], `draft_${Date.now()}.jpg`, { type: mime });
+  } catch {
+    return null;
+  }
+};
+
 interface AddTabProps {
   onNavigateTab: (tab: 'home' | 'explore' | 'add' | 'search' | 'settings', params?: any) => void;
   registerBackHandler?: (handler: () => boolean) => () => void;
@@ -293,13 +329,13 @@ export const AddTab: React.FC<AddTabProps> = ({
   // ==========================================
   // [드래프트 보존 메커니즘] 로컬 스토리지 영구 연동 (앱 강제 종료/새로고침 대비)
   // ==========================================
-  // 1) 마운트 시 드래프트 불러오기
+  // 1) 마운트 시 드래프트 불러오기 (텍스트 + 사진 2중 복원)
   useEffect(() => {
     const saved = localStorage.getItem('wii_add_item_draft') || sessionStorage.getItem('wii_add_item_draft');
+    let restored = false;
     if (saved) {
       try {
         const draft = JSON.parse(saved);
-        let restored = false;
         if (draft.name) { setName(draft.name); restored = true; }
         if (draft.description) { setDescription(draft.description); restored = true; }
         if (draft.quantity) setQuantity(draft.quantity);
@@ -310,12 +346,33 @@ export const AddTab: React.FC<AddTabProps> = ({
         if (draft.hasExpiration !== undefined) setHasExpiration(draft.hasExpiration);
         if (draft.expirationDate) { setExpirationDate(draft.expirationDate); restored = true; }
         if (draft.isPrivate !== undefined) setIsPrivate(draft.isPrivate);
-        if (restored) {
-          setHasRestoredDraft(true);
-        }
       } catch (e) {
         console.error('Failed to parse item draft:', e);
       }
+    }
+
+    // 사진 드래프트 복원 (1순위: 모듈 메모리 캐시, 2순위: sessionStorage Data URL)
+    if (pendingDraftImageCache && (pendingDraftImageCache.preview || pendingDraftImageCache.file)) {
+      if (pendingDraftImageCache.file) setImageFile(pendingDraftImageCache.file);
+      if (pendingDraftImageCache.preview) setImagePreview(pendingDraftImageCache.preview);
+      if (pendingDraftImageCache.aiMeta) setAiAnalysisMeta(pendingDraftImageCache.aiMeta);
+      restored = true;
+    } else {
+      try {
+        const savedImage = sessionStorage.getItem(DRAFT_IMAGE_STORAGE_KEY);
+        if (savedImage && savedImage.startsWith('data:image/')) {
+          setImagePreview(savedImage);
+          const restoredFile = dataUrlToRestoredFile(savedImage);
+          if (restoredFile) setImageFile(restoredFile);
+          restored = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (restored) {
+      setHasRestoredDraft(true);
     }
   }, []);
 
@@ -332,8 +389,28 @@ export const AddTab: React.FC<AddTabProps> = ({
     if (!hasDraftContent) {
       localStorage.removeItem('wii_add_item_draft');
       sessionStorage.removeItem('wii_add_item_draft');
+      clearDraftImageStore();
       return;
     }
+
+    // 사진 메모리 캐시 및 sessionStorage 백업 갱신
+    if (imagePreview || imageFile) {
+      pendingDraftImageCache = {
+        file: imageFile,
+        preview: imagePreview,
+        aiMeta: aiAnalysisMeta,
+      };
+      if (imagePreview && imagePreview.startsWith('data:image/')) {
+        try {
+          sessionStorage.setItem(DRAFT_IMAGE_STORAGE_KEY, imagePreview);
+        } catch {
+          // 용량 초과 시 메모리 캐시만 유지
+        }
+      }
+    } else {
+      clearDraftImageStore();
+    }
+
     const draft = {
       name,
       description,
@@ -352,7 +429,7 @@ export const AddTab: React.FC<AddTabProps> = ({
     } catch (e) {
       console.error('Failed to save item draft:', e);
     }
-  }, [name, description, quantity, tags, selectedSpaceId, selectedStorageId, selectedSectionId, hasExpiration, expirationDate, isPrivate, imagePreview]);
+  }, [name, description, quantity, tags, selectedSpaceId, selectedStorageId, selectedSectionId, hasExpiration, expirationDate, isPrivate, imagePreview, imageFile, aiAnalysisMeta]);
 
   // 3) 3단계 위치가 선택될 때마다 마지막 사용 위치로 즉시 자동 기억
   useEffect(() => {
@@ -537,6 +614,7 @@ export const AddTab: React.FC<AddTabProps> = ({
       // 2) 성공 시 드래프트 소거
       localStorage.removeItem('wii_add_item_draft');
       sessionStorage.removeItem('wii_add_item_draft');
+      clearDraftImageStore();
       setHasRestoredDraft(false);
 
       const registeredItemName = name.trim();
@@ -581,6 +659,7 @@ export const AddTab: React.FC<AddTabProps> = ({
     isNavigatingAwayRef.current = true;
     localStorage.removeItem('wii_add_item_draft');
     sessionStorage.removeItem('wii_add_item_draft');
+    clearDraftImageStore();
     setHasRestoredDraft(false);
     setName('');
     setDescription('');
@@ -625,6 +704,7 @@ export const AddTab: React.FC<AddTabProps> = ({
         isNavigatingAwayRef.current = true;
         localStorage.removeItem('wii_add_item_draft');
         sessionStorage.removeItem('wii_add_item_draft');
+        clearDraftImageStore();
         setHasRestoredDraft(false);
         setName('');
         setDescription('');
