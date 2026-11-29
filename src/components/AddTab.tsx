@@ -1512,9 +1512,20 @@ export const AddTab: React.FC<AddTabProps> = ({
         }}>
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
               triggerHaptic('tickWeak');
-              setIsExtraInfoOpen(prev => !prev);
+              const btn = e.currentTarget;
+              setIsExtraInfoOpen(prev => {
+                const next = !prev;
+                if (next) {
+                  requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                      btn.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
+                  });
+                }
+                return next;
+              });
             }}
             style={{
               width: '100%',

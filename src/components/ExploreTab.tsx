@@ -1603,9 +1603,20 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
               }}>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
                     triggerHaptic('tickWeak');
-                    setIsEditExtraInfoOpen(prev => !prev);
+                    const btn = e.currentTarget;
+                    setIsEditExtraInfoOpen(prev => {
+                      const next = !prev;
+                      if (next) {
+                        requestAnimationFrame(() => {
+                          requestAnimationFrame(() => {
+                            btn.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          });
+                        });
+                      }
+                      return next;
+                    });
                   }}
                   style={{
                     width: '100%',
