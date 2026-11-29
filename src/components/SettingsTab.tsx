@@ -484,6 +484,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   // 2. [Add Location Page] 보관위치 등록 상태
   // ==========================================
   const [locationType, setLocationType] = useState<'space' | 'storage' | 'section'>('space');
+  const [isFromAddTabMode, setIsFromAddTabMode] = useState(false);
   const [isSubmittingLocation, setIsSubmittingLocation] = useState(false);
 
   // 2-1) 공간 추가용
@@ -716,29 +717,47 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   // 외부(AddTab 등)에서 호출 시 전달된 파라미터 수신 처리
   useEffect(() => {
+    if (subPage !== 'add') {
+      setIsFromAddTabMode(false);
+      return;
+    }
+
     const savedParams = sessionStorage.getItem('wii_settings_navigate_params');
     if (savedParams) {
       try {
         const params = JSON.parse(savedParams);
+        const fromAdd = Boolean(params.fromAddTab || sessionStorage.getItem('wii_location_add_redirect') === 'add');
+        setIsFromAddTabMode(fromAdd);
+
         if (params.locationType) {
           setLocationType(params.locationType);
-          // 공간/수납처 미리 선택 보정
+        }
+
+        // 전달된 spaceId/storageId 최우선 적용, 없으면 드래프트에서 보정
+        let resolvedSpaceId = params.spaceId || '';
+        let resolvedStorageId = params.storageId || '';
+        if (!resolvedSpaceId || !resolvedStorageId) {
           const draftStr = localStorage.getItem('wii_add_item_draft') || sessionStorage.getItem('wii_add_item_draft');
           if (draftStr) {
             const draft = JSON.parse(draftStr);
-            if (draft.selectedSpaceId) {
-              setLocSelectedSpaceId(draft.selectedSpaceId);
-              setLocSelectedStorageSpaceId(draft.selectedSpaceId);
-            }
-            if (draft.selectedStorageId) {
-              setLocSelectedStorageId(draft.selectedStorageId);
-            }
+            if (!resolvedSpaceId && draft.selectedSpaceId) resolvedSpaceId = draft.selectedSpaceId;
+            if (!resolvedStorageId && draft.selectedStorageId) resolvedStorageId = draft.selectedStorageId;
           }
         }
+        if (resolvedSpaceId) {
+          setLocSelectedSpaceId(resolvedSpaceId);
+          setLocSelectedStorageSpaceId(resolvedSpaceId);
+        }
+        if (resolvedStorageId) {
+          setLocSelectedStorageId(resolvedStorageId);
+        }
+
         sessionStorage.removeItem('wii_settings_navigate_params');
       } catch (e) {
         console.error(e);
       }
+    } else if (sessionStorage.getItem('wii_location_add_redirect') !== 'add') {
+      setIsFromAddTabMode(false);
     }
   }, [subPage]);
 
@@ -2694,47 +2713,58 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
          ========================================================================= */}
       {subPage === 'add' && (
         <div style={{ paddingBottom: '96px' }}>
-          {/* Sticky Header */}
-          {renderStickyHeader('새 보관위치 추가')}
+          {/* Sticky Header (물건 등록 진입 시 목적에 맞는 직관적 타이틀 표시) */}
+          {renderStickyHeader(
+            isFromAddTabMode
+              ? locationType === 'space'
+                ? '새 공간 추가'
+                : locationType === 'storage'
+                  ? '새 수납처 추가'
+                  : '새 세부위치 추가'
+              : '새 보관위치 추가'
+          )}
 
+          {!isFromAddTabMode && (
+            <p className="body-desc" style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
+              새로운 공간이나 수납장, 칸 구조를 구조화하여 생성합니다.
+            </p>
+          )}
 
-          <p className="body-desc" style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
-            새로운 공간이나 수납장, 칸 구조를 구조화하여 생성합니다.
-          </p>
-
-          <form onSubmit={handleLocationSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <form onSubmit={handleLocationSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginTop: isFromAddTabMode ? '8px' : 0 }}>
             
-            {/* 위치 종류 지정 셀렉트 버튼 */}
-            <div>
-              <label className="form-label">보관위치 단계 선택</label>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {(['space', 'storage', 'section'] as const).map(type => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setLocationType(type)}
-                    style={{
-                      flex: 1,
-                      padding: '12px 8px',
-                      borderRadius: '12px',
-                      border: '1px solid',
-                      borderColor: locationType === type ? 'var(--toss-blue)' : 'var(--border-medium)',
-                      background: locationType === type ? 'var(--toss-blue-light)' : 'var(--bg-app)',
-                      color: locationType === type ? 'var(--toss-blue)' : 'var(--text-secondary)',
-                      fontSize: '14px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      transition: 'all var(--transition-fast)',
-                      textAlign: 'center'
-                    }}
-                  >
-                    {type === 'space' && '🏠 1단계: 공간'}
-                    {type === 'storage' && '📦 2단계: 수납처'}
-                    {type === 'section' && '📍 3단계: 세부위치'}
-                  </button>
-                ))}
+            {/* 위치 종류 지정 셀렉트 버튼 (설정 관리에서 직접 진입했을 때만 표시) */}
+            {!isFromAddTabMode && (
+              <div>
+                <label className="form-label">보관위치 단계 선택</label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  {(['space', 'storage', 'section'] as const).map(type => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setLocationType(type)}
+                      style={{
+                        flex: 1,
+                        padding: '12px 8px',
+                        borderRadius: '12px',
+                        border: '1px solid',
+                        borderColor: locationType === type ? 'var(--toss-blue)' : 'var(--border-medium)',
+                        background: locationType === type ? 'var(--toss-blue-light)' : 'var(--bg-app)',
+                        color: locationType === type ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                        fontSize: '14px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        transition: 'all var(--transition-fast)',
+                        textAlign: 'center'
+                      }}
+                    >
+                      {type === 'space' && '🏠 1단계: 공간'}
+                      {type === 'storage' && '📦 2단계: 수납처'}
+                      {type === 'section' && '📍 3단계: 세부위치'}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Form A: 공간(Space) 추가 */}
             {locationType === 'space' && (
@@ -2852,40 +2882,66 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             {locationType === 'storage' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">소속할 상위 공간 지정 *</label>
-                  {spaces.length === 0 ? (
-                    <div style={{ fontSize: '14px', color: 'var(--text-tertiary)', padding: '8px 4px' }}>등록된 공간이 없습니다. 1단계 공간을 먼저 생성하세요.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
-                      {spaces.map(s => {
-                        const isSelected = locSelectedSpaceId === s.id;
-                        return (
-                          <div
-                            key={s.id}
-                            onClick={() => setLocSelectedSpaceId(s.id)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              padding: '10px 14px',
-                              borderRadius: '10px',
-                              border: '1px solid',
-                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              cursor: 'pointer',
-                              transition: 'all var(--transition-fast)',
-                              userSelect: 'none'
-                            }}
-                          >
-                            <EmojiIcon icon={s.icon} size={18} />
-                            <span style={{ fontSize: '14px', fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
-                              {s.name}
-                            </span>
+                  {(() => {
+                    const currentSpace = spaces.find(s => s.id === locSelectedSpaceId);
+                    if (isFromAddTabMode && currentSpace) {
+                      return (
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '12px 14px',
+                          borderRadius: '12px',
+                          background: 'var(--toss-blue-light)',
+                          border: '1px solid rgba(49, 130, 246, 0.25)',
+                        }}>
+                          <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '600' }}>소속 공간</span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '15px', fontWeight: '700', color: 'var(--toss-blue)' }}>
+                            <EmojiIcon icon={currentSpace.icon} size={18} />
+                            <span>{currentSpace.name}</span>
+                          </span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <>
+                        <label className="form-label">소속할 상위 공간 지정 *</label>
+                        {spaces.length === 0 ? (
+                          <div style={{ fontSize: '14px', color: 'var(--text-tertiary)', padding: '8px 4px' }}>등록된 공간이 없습니다. 1단계 공간을 먼저 생성하세요.</div>
+                        ) : (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
+                            {spaces.map(s => {
+                              const isSelected = locSelectedSpaceId === s.id;
+                              return (
+                                <div
+                                  key={s.id}
+                                  onClick={() => setLocSelectedSpaceId(s.id)}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    padding: '10px 14px',
+                                    borderRadius: '10px',
+                                    border: '1px solid',
+                                    borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                                    background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                                    cursor: 'pointer',
+                                    transition: 'all var(--transition-fast)',
+                                    userSelect: 'none'
+                                  }}
+                                >
+                                  <EmojiIcon icon={s.icon} size={18} />
+                                  <span style={{ fontSize: '14px', fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
+                                    {s.name}
+                                  </span>
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {/* 등록된 수납처 목록 표시 */}
                   {(() => {
@@ -3085,109 +3141,142 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             {/* Form C: 세부위치(Section) 추가 */}
             {locationType === 'section' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">1단계: 소속할 공간 선택 *</label>
-                  {spaces.length === 0 ? (
-                    <div style={{ fontSize: '14px', color: 'var(--text-tertiary)', padding: '8px 4px' }}>등록된 공간이 없습니다.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
-                      {spaces.map(s => {
-                        const isSelected = locSelectedStorageSpaceId === s.id;
-                        return (
-                          <div
-                            key={s.id}
-                            onClick={() => { setLocSelectedStorageSpaceId(s.id); setLocSelectedStorageId(''); }}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              padding: '10px 14px',
-                              borderRadius: '10px',
-                              border: '1px solid',
-                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              cursor: 'pointer',
-                              transition: 'all var(--transition-fast)',
-                              userSelect: 'none'
-                            }}
-                          >
-                            <EmojiIcon icon={s.icon} size={18} />
-                            <span style={{ fontSize: '14px', fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
-                              {s.name}
-                            </span>
+                {(() => {
+                  const currentSpace = spaces.find(s => s.id === locSelectedStorageSpaceId);
+                  const currentStorage = storages.find(st => st.id === locSelectedStorageId);
+                  if (isFromAddTabMode && currentSpace && currentStorage) {
+                    return (
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        background: 'var(--toss-blue-light)',
+                        border: '1px solid rgba(49, 130, 246, 0.25)',
+                      }}>
+                        <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '600', flexShrink: 0 }}>소속 위치</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '14px', fontWeight: '700', color: 'var(--toss-blue)', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                          <EmojiIcon icon={currentSpace.icon} size={16} />
+                          <span>{currentSpace.name}</span>
+                          <ChevronRight size={14} color="var(--toss-blue)" />
+                          <EmojiIcon icon={currentStorage.icon || '📦'} size={16} />
+                          <span>{currentStorage.name}</span>
+                        </span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">1단계: 소속할 공간 선택 *</label>
+                        {spaces.length === 0 ? (
+                          <div style={{ fontSize: '14px', color: 'var(--text-tertiary)', padding: '8px 4px' }}>등록된 공간이 없습니다.</div>
+                        ) : (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
+                            {spaces.map(s => {
+                              const isSelected = locSelectedStorageSpaceId === s.id;
+                              return (
+                                <div
+                                  key={s.id}
+                                  onClick={() => { setLocSelectedStorageSpaceId(s.id); setLocSelectedStorageId(''); }}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    padding: '10px 14px',
+                                    borderRadius: '10px',
+                                    border: '1px solid',
+                                    borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                                    background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                                    cursor: 'pointer',
+                                    transition: 'all var(--transition-fast)',
+                                    userSelect: 'none'
+                                  }}
+                                >
+                                  <EmojiIcon icon={s.icon} size={18} />
+                                  <span style={{ fontSize: '14px', fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
+                                    {s.name}
+                                  </span>
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                        )}
+                      </div>
+
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label">2단계: 소속할 수납처 선택 *</label>
+                        {!locSelectedStorageSpaceId ? (
+                          <div style={{ fontSize: '14px', color: 'var(--text-tertiary)', padding: '8px 4px' }}>먼저 공간을 선택해 주세요.</div>
+                        ) : availableStoragesForSectionLoc.length === 0 ? (
+                          <div style={{ fontSize: '14px', color: 'var(--text-tertiary)', padding: '8px 4px' }}>이 공간에 등록된 수납처가 없습니다.</div>
+                        ) : (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
+                            {availableStoragesForSectionLoc.map(st => {
+                              const isSelected = locSelectedStorageId === st.id;
+                              return (
+                                <div
+                                  key={st.id}
+                                  onClick={() => setLocSelectedStorageId(st.id)}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    padding: '6px 12px',
+                                    borderRadius: '10px',
+                                    border: '1px solid',
+                                    borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
+                                    background: isSelected ? 'var(--toss-blue-light)' : '#fff',
+                                    cursor: 'pointer',
+                                    transition: 'all var(--transition-fast)',
+                                    userSelect: 'none'
+                                  }}
+                                >
+                                  {/* 수납처 사진, 이름 탭 시 상세정보 바텀시트 표시 */}
+                                  <div
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setPreviewStorage(st as StorageUnit);
+                                    }}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '6px',
+                                      padding: '4px 6px',
+                                      borderRadius: '6px',
+                                      background: 'rgba(0,0,0,0.03)',
+                                      cursor: 'pointer'
+                                    }}
+                                    title="수납처 사진/이름 탭 시 상세 정보 바텀시트 표시"
+                                  >
+                                    {st.image_url ? (
+                                      <img src={st.image_url} alt={st.name} style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
+                                    ) : (
+                                      <EmojiIcon icon={st.icon || '📦'} size={20} />
+                                    )}
+                                    <span style={{ fontSize: '14px', fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
+                                      {st.name}
+                                    </span>
+                                    <span style={{ fontSize: '10px', color: 'var(--toss-blue)', fontWeight: '600' }}>ℹ️</span>
+                                  </div>
+
+                                  {/* 나머지 영역 탭 시 기존과 같이 다음단계 진행 */}
+                                  <span style={{ fontSize: '12px', color: isSelected ? 'var(--toss-blue)' : 'var(--text-tertiary)', fontWeight: '600', paddingLeft: '4px' }}>
+                                    {isSelected ? '✓ 선택됨' : '선택'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">2단계: 소속할 수납처 선택 *</label>
-                  {!locSelectedStorageSpaceId ? (
-                    <div style={{ fontSize: '14px', color: 'var(--text-tertiary)', padding: '8px 4px' }}>먼저 공간을 선택해 주세요.</div>
-                  ) : availableStoragesForSectionLoc.length === 0 ? (
-                    <div style={{ fontSize: '14px', color: 'var(--text-tertiary)', padding: '8px 4px' }}>이 공간에 등록된 수납처가 없습니다.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
-                      {availableStoragesForSectionLoc.map(st => {
-                        const isSelected = locSelectedStorageId === st.id;
-                        return (
-                          <div
-                            key={st.id}
-                            onClick={() => setLocSelectedStorageId(st.id)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              padding: '6px 12px',
-                              borderRadius: '10px',
-                              border: '1px solid',
-                              borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
-                              background: isSelected ? 'var(--toss-blue-light)' : '#fff',
-                              cursor: 'pointer',
-                              transition: 'all var(--transition-fast)',
-                              userSelect: 'none'
-                            }}
-                          >
-                            {/* 수납처 사진, 이름 탭 시 상세정보 바텀시트 표시 */}
-                            <div
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPreviewStorage(st as StorageUnit);
-                              }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                padding: '4px 6px',
-                                borderRadius: '6px',
-                                background: 'rgba(0,0,0,0.03)',
-                                cursor: 'pointer'
-                              }}
-                              title="수납처 사진/이름 탭 시 상세 정보 바텀시트 표시"
-                            >
-                              {st.image_url ? (
-                                <img src={st.image_url} alt={st.name} style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
-                              ) : (
-                                <EmojiIcon icon={st.icon || '📦'} size={20} />
-                              )}
-                              <span style={{ fontSize: '14px', fontWeight: isSelected ? '700' : '500', color: isSelected ? 'var(--toss-blue)' : 'var(--text-primary)' }}>
-                                {st.name}
-                              </span>
-                              <span style={{ fontSize: '10px', color: 'var(--toss-blue)', fontWeight: '600' }}>ℹ️</span>
-                            </div>
-
-                            {/* 나머지 영역 탭 시 기존과 같이 다음단계 진행 */}
-                            <span style={{ fontSize: '12px', color: isSelected ? 'var(--toss-blue)' : 'var(--text-tertiary)', fontWeight: '600', paddingLeft: '4px' }}>
-                              {isSelected ? '✓ 선택됨' : '선택'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
                   {/* 등록된 세부 위치 목록 표시 */}
                   {(() => {
                     const existingSections = sections.filter(se => se.storage_id === locSelectedStorageId);

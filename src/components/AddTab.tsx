@@ -563,10 +563,15 @@ export const AddTab: React.FC<AddTabProps> = ({
     // 1) 복귀할 타겟 페이지 기록
     sessionStorage.setItem('wii_location_add_redirect', 'add');
     
-    // 2) 설정 페이지에 넘겨줄 보관위치 타입 매개변수 기록
+    // 2) 설정 페이지에 넘겨줄 보관위치 타입 및 현재 선택된 상위 위치 매개변수 기록
     sessionStorage.setItem(
       'wii_settings_navigate_params',
-      JSON.stringify({ locationType: type })
+      JSON.stringify({
+        locationType: type,
+        fromAddTab: true,
+        spaceId: selectedSpaceId || '',
+        storageId: selectedStorageId || '',
+      })
     );
 
     // 3) 설정 탭의 추가 페이지로 강제 네비게이션
