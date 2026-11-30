@@ -1598,14 +1598,18 @@ export const dbService = {
         const userId = session?.user?.id;
         if (!userId) return [];
 
-        // Get groups owned by user
-        const { data: myOwnedGroups, error: groupsErr } = await supabase
-          .from('groups')
-          .select('id')
-          .eq('owner_id', userId);
+        // Get groups owned by user (직접 생성한 그룹 + 마스터 키로 복구해 role='owner' 권한을 가진 그룹 모두 포함)
+        const [{ data: myOwnedGroups, error: groupsErr }, { data: myOwnerMemberships, error: memErr }] = await Promise.all([
+          supabase.from('groups').select('id').eq('owner_id', userId),
+          supabase.from('group_members').select('group_id').eq('user_id', userId).eq('role', 'owner')
+        ]);
         if (groupsErr) throw groupsErr;
+        if (memErr) throw memErr;
 
-        const ownedGroupIds = (myOwnedGroups || []).map(g => g.id);
+        const ownedGroupIds = Array.from(new Set([
+          ...(myOwnedGroups || []).map(g => g.id),
+          ...(myOwnerMemberships || []).map(m => m.group_id)
+        ]));
         if (ownedGroupIds.length === 0) return [];
 
         // Get pending requests for these groups
@@ -1621,7 +1625,11 @@ export const dbService = {
       } else {
         const user = getLocal<UserSession | null>(STORAGE_KEYS.USER, { id: 'mock-user', is_anonymous: true });
         const mockGroups = getLocal<Group[]>('wii_mock_groups', []);
-        const ownedGroupIds = mockGroups.filter(g => g.owner_id === user?.id).map(g => g.id);
+        const mockMembers = getLocal<GroupMember[]>('wii_mock_group_members', []);
+        const ownedGroupIds = Array.from(new Set([
+          ...mockGroups.filter(g => g.owner_id === user?.id).map(g => g.id),
+          ...mockMembers.filter(m => m.user_id === user?.id && m.role === 'owner').map(m => m.group_id)
+        ]));
 
         const mockRequests = getLocal<GroupJoinRequest[]>('wii_mock_group_join_requests', []);
         return mockRequests.filter(r => ownedGroupIds.includes(r.group_id) && r.status === 'pending');
