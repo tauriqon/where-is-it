@@ -12,7 +12,7 @@ import InlineDeleteConfirmBar from './InlineDeleteConfirmBar';
 import EditLocationPicker from './EditLocationPicker';
 import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
-import { showToast } from '../utils/toast';
+import { showToast, showCustomConfirm } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
 
 const triggerHaptic = (
@@ -314,15 +314,19 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
     return true;
   };
 
-  // 바텀시트 닫기 (X 버튼 또는 배경 터치 시)
-  const handleCloseSheet = () => {
+  // 바텀시트 닫기 전 수정 중 확인 (스와이프/X/배경 터치 공통)
+  const handleBeforeCloseSheet = async (): Promise<boolean> => {
     if (isEditing && hasUnsavedChanges) {
-      triggerHaptic('tickMedium');
-      const confirmed = window.confirm('수정 중인 내용이 있습니다. 변경사항을 저장하지 않고 나가시겠습니까?');
-      if (!confirmed) {
-        return; // 사용자가 취소함: 수정 모드 유지
-      }
+      return await showCustomConfirm(
+        '수정 중인 내용이 있습니다.\n변경사항을 저장하지 않고 나가시겠습니까?',
+        { title: '수정 취소', confirmText: '나가기', cancelText: '계속 수정', isDanger: true }
+      );
     }
+    return true;
+  };
+
+  // 바텀시트 닫기 실행 (확인 통과 후 상태 정리)
+  const handleCloseSheet = () => {
     if (itemId) {
       try {
         localStorage.removeItem(`wii_edit_item_draft_${itemId}`);
@@ -516,6 +520,7 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
   return (
     <BottomSheet
       isOpen={isOpen}
+      onBeforeClose={handleBeforeCloseSheet}
       onClose={handleCloseSheet}
       footer={
         currentItem ? (

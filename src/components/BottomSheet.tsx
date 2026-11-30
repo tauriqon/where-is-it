@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 interface BottomSheetProps {
   isOpen: boolean;
   onClose: () => void;
+  onBeforeClose?: () => boolean | Promise<boolean>;
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
   footer?: React.ReactNode;
@@ -17,6 +18,7 @@ interface BottomSheetProps {
 export const BottomSheet: React.FC<BottomSheetProps> = ({ 
   isOpen, 
   onClose, 
+  onBeforeClose,
   title, 
   subtitle, 
   footer,
@@ -90,6 +92,34 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     setDragY(Math.max(0, deltaY));
   };
 
+  const closeGuardPendingRef = useRef(false);
+
+  const requestClose = async (withSlideOut: boolean) => {
+    if (isClosing || closeGuardPendingRef.current) return;
+    if (onBeforeClose) {
+      closeGuardPendingRef.current = true;
+      try {
+        const allowed = await onBeforeClose();
+        if (!allowed) {
+          setDragY(0);
+          return;
+        }
+      } finally {
+        closeGuardPendingRef.current = false;
+      }
+    }
+
+    if (withSlideOut) {
+      setIsClosing(true);
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        onClose();
+      }, 200);
+    } else {
+      onClose();
+    }
+  };
+
   const handleHeaderPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging || !dragStartRef.current) return;
     const elapsed = Math.max(1, performance.now() - dragStartRef.current.time);
@@ -107,11 +137,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
     // 200px 이상 드래그하거나, 아래로 빠르게 던지는 플릭 제스처(50px 이상 이동) 시 닫기
     if (deltaY >= 200 || (velocityY >= 0.45 && deltaY >= 50)) {
-      setIsClosing(true);
-      closeTimerRef.current = window.setTimeout(() => {
-        closeTimerRef.current = null;
-        onClose();
-      }, 200);
+      void requestClose(true);
     } else {
       setDragY(0);
     }
@@ -162,7 +188,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             }
           : undefined
       }
-      onClick={onClose}
+      onClick={() => void requestClose(false)}
     >
       <div 
         className={`bottom-sheet ${autoHeight ? 'bottom-sheet--auto-height' : ''} ${className}`.trim()} 
@@ -185,7 +211,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 dragMovedRef.current = false;
                 return;
               }
-              onClose();
+              void requestClose(false);
             }}
           />
           {title && (
@@ -201,7 +227,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
               </div>
               <button 
                 type="button"
-                onClick={onClose} 
+                onClick={() => void requestClose(false)} 
                 className="bottom-sheet-close-btn"
                 aria-label="닫기"
               >

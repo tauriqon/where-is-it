@@ -13,7 +13,7 @@ import InlineDeleteConfirmBar from './InlineDeleteConfirmBar';
 import EditLocationPicker from './EditLocationPicker';
 import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
-import { showToast } from '../utils/toast';
+import { showToast, showCustomConfirm } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
 import { triggerSearchViewAd } from '../services/ads';
 import { trackItemSearched } from '../services/analytics';
@@ -556,14 +556,19 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
     return true;
   };
 
-  const handleCloseDetailModal = () => {
+  // 상세 모달 닫기 전 수정 중 확인 (스와이프/X/배경 터치 공통)
+  const handleBeforeCloseDetailModal = async (): Promise<boolean> => {
     if (isEditing && hasUnsavedChanges) {
-      triggerHaptic('tickMedium');
-      const confirmed = window.confirm('수정 중인 내용이 있습니다. 변경사항을 저장하지 않고 나가시겠습니까?');
-      if (!confirmed) {
-        return; // 사용자가 취소함 -> 수정 모드 유지
-      }
+      return await showCustomConfirm(
+        '수정 중인 내용이 있습니다.\n변경사항을 저장하지 않고 나가시겠습니까?',
+        { title: '수정 취소', confirmText: '나가기', cancelText: '계속 수정', isDanger: true }
+      );
     }
+    return true;
+  };
+
+  // 상세 모달 닫기 실행 (확인 통과 후 상태 정리)
+  const handleCloseDetailModal = () => {
     if (viewItemId) {
       try {
         localStorage.removeItem(`wii_edit_item_draft_${viewItemId}`);
@@ -1291,6 +1296,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
       {/* 물건 상세 바텀시트 */}
       <BottomSheet
         isOpen={isDetailOpen}
+        onBeforeClose={handleBeforeCloseDetailModal}
         onClose={handleCloseDetailModal}
         footer={
           currentItem ? (
