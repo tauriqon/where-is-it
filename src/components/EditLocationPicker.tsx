@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useData } from '../contexts/DataContext';
-import { ChevronDown, ChevronRight, Check, Plus, X, Camera, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronRight, Check, Plus, X, Camera, Loader2, Sparkles, AlertCircle } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
 import { DEFAULT_SPACE_ICONS } from '../utils/iconLoader';
@@ -274,23 +274,24 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
           <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>📍 보관 위치</span>
           <button
             type="button"
+            aria-label="보관 위치 펼치기"
             onClick={(e) => {
               e.stopPropagation();
               triggerHaptic('tickWeak');
               onExpandedChange(true);
             }}
             style={{
-              border: '1px solid rgba(49, 130, 246, 0.25)',
-              background: '#fff',
-              color: 'var(--toss-blue)',
-              fontSize: '12px',
-              fontWeight: '700',
-              padding: '3px 10px',
-              borderRadius: '10px',
+              border: 'none',
+              background: 'none',
+              color: 'var(--text-tertiary)',
+              padding: '2px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               cursor: 'pointer'
             }}
           >
-            변경
+            <ChevronDown size={18} />
           </button>
         </div>
         <div style={{
@@ -328,27 +329,42 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
   return (
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px', background: 'var(--bg-subtle)', borderRadius: '12px', border: '1px solid var(--border-medium)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div
+          onClick={() => {
+            if (selectedSpace && selectedStorage && selectedSection) {
+              triggerHaptic('tickWeak');
+              onExpandedChange(false);
+            }
+          }}
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            cursor: selectedSpace && selectedStorage && selectedSection ? 'pointer' : 'default'
+          }}
+        >
           <span style={{ fontSize: '14.5px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관 위치</span>
           {selectedSpace && selectedStorage && selectedSection && (
             <button
               type="button"
-              onClick={() => {
+              aria-label="보관 위치 접기"
+              onClick={(e) => {
+                e.stopPropagation();
                 triggerHaptic('tickWeak');
                 onExpandedChange(false);
               }}
               style={{
                 border: 'none',
-                background: 'var(--toss-blue-light)',
-                color: 'var(--toss-blue)',
-                fontSize: '12px',
-                fontWeight: '700',
-                padding: '3px 10px',
-                borderRadius: '10px',
+                background: 'none',
+                color: 'var(--text-tertiary)',
+                padding: '2px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
                 cursor: 'pointer'
               }}
             >
-              완료
+              <ChevronUp size={18} />
             </button>
           )}
         </div>
