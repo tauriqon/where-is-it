@@ -90,6 +90,7 @@ export const AddTab: React.FC<AddTabProps> = ({
   // 파일 입력 Ref 선언 ( label 터치 오류 차단용 )
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
   const tagInputRef = useRef<HTMLInputElement>(null);
 
   // ==========================================
@@ -543,6 +544,9 @@ export const AddTab: React.FC<AddTabProps> = ({
     }
 
     const performScroll = () => {
+      if (bodyScrollRef.current) {
+        bodyScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       const scrollContainer = document.querySelector('main.scrollable') 
                            || document.querySelector('main') 
                            || document.querySelector('.scrollable');
@@ -774,16 +778,45 @@ export const AddTab: React.FC<AddTabProps> = ({
   ]);
 
   return (
-    <div className="page-transition" style={{ paddingBottom: '104px' }}>
-      {/* 헤더 타이틀 */}
-      <div style={{ marginBottom: '14px' }}>
+    <div
+      className="page-transition"
+      style={{
+        flex: 1,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden'
+      }}
+    >
+      {/* 1. 고정 상단 헤더 (물건 정보 수정 바텀시트와 동일 구조) */}
+      <div
+        style={{
+          flexShrink: 0,
+          padding: '14px 20px 12px 20px',
+          background: 'var(--bg-app)',
+          borderBottom: '1px solid var(--border-subtle)'
+        }}
+      >
         <h2 className="h2-title" style={{ fontSize: '20px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
           <Plus size={20} color="var(--toss-blue)" />
           <span>물건 등록</span>
         </h2>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* 2. 가운데 독립 스크롤 본문 */}
+      <div
+        ref={bodyScrollRef}
+        className="no-scrollbar"
+        style={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          padding: '16px 20px 24px 20px',
+          WebkitOverflowScrolling: 'touch'
+        }}
+      >
+        <form id="add-item-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         
         {/* 물건 이름 */}
         <div className="form-group" style={{ marginBottom: 0 }}>
@@ -1140,51 +1173,46 @@ export const AddTab: React.FC<AddTabProps> = ({
           )}
         </div>
 
-        {/* 하단 고정 액션 버튼 바 ([저장] [취소] - 스크롤 없이 즉시 저장 가능) */}
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            background: 'rgba(255, 255, 255, 0.95)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-            borderTop: '1px solid var(--border-medium)',
-            padding: '12px 16px',
-            paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
-            display: 'flex',
-            gap: '10px',
-            zIndex: 990
-          }}
-        >
-          <button 
-            type="submit" 
-            className="btn-primary" 
-            disabled={isUploading}
-            style={{ flex: 2, minHeight: '52px', height: 'auto', fontSize: '16px', fontWeight: '700' }}
-          >
-            {isUploading ? (
-              <>
-                <Loader2 className="animate-spin" size={18} />
-                저장 중...
-              </>
-            ) : (
-              '저장'
-            )}
-          </button>
-          <button 
-            type="button" 
-            onClick={handleCancel}
-            className="btn-secondary"
-            disabled={isUploading}
-            style={{ flex: 1, minHeight: '52px', height: 'auto', fontSize: '16px', fontWeight: '600' }}
-          >
-            취소
-          </button>
-        </div>
+        </form>
+      </div>
 
-      </form>
+      {/* 3. 고정 하단 액션 푸터 ([저장] [취소] - 물건 정보 수정 바텀시트와 동일 구조) */}
+      <div
+        style={{
+          flexShrink: 0,
+          padding: '12px 20px max(20px, env(safe-area-inset-bottom)) 20px',
+          background: 'rgba(255, 255, 255, 0.98)',
+          borderTop: '1px solid var(--border-subtle)',
+          display: 'flex',
+          gap: '8px'
+        }}
+      >
+        <button 
+          type="submit" 
+          form="add-item-form"
+          className="btn-primary" 
+          disabled={isUploading}
+          style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
+        >
+          {isUploading ? (
+            <>
+              <Loader2 className="animate-spin" size={18} />
+              저장 중...
+            </>
+          ) : (
+            '저장'
+          )}
+        </button>
+        <button 
+          type="button" 
+          onClick={handleCancel}
+          className="btn-secondary"
+          disabled={isUploading}
+          style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600' }}
+        >
+          취소
+        </button>
+      </div>
       
       <style>{`
         .animate-spin {

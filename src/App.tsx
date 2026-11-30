@@ -654,8 +654,17 @@ const AppContent: React.FC = () => {
         )}
       </header>
  
-      {/* 2. 스크롤 뷰포트 영역 */}
-      <main className="scrollable safe-top" ref={mainScrollRef} onScroll={handleMainScroll}>
+      {/* 2. 스크롤 뷰포트 영역 (물건 등록 탭은 BottomSheet와 동일한 고정 헤더/독립 스크롤/고정 푸터 구조) */}
+      <main
+        className="scrollable safe-top"
+        ref={mainScrollRef}
+        onScroll={handleMainScroll}
+        style={
+          activeTab === 'add'
+            ? { overflow: 'hidden', padding: 0, display: 'flex', flexDirection: 'column' }
+            : undefined
+        }
+      >
         {activeTab === 'home' && (
           <HomeTab 
             onNavigateTab={handleNavigateTab} 

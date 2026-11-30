@@ -355,7 +355,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
           borderRadius: '12px',
           border: '1px solid var(--border-medium)',
           scrollMarginTop: '14px',
-          scrollMarginBottom: '96px'
+          scrollMarginBottom: '20px'
         }}
       >
         <div
@@ -432,7 +432,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
                 ref={activeDropdownRef}
                 style={{
                   marginTop: '6px',
-                  scrollMarginBottom: '96px',
+                  scrollMarginBottom: '20px',
                   background: '#fff',
                   border: '1px solid var(--border-medium)',
                   borderRadius: '10px',
@@ -608,7 +608,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
                 ref={activeDropdownRef}
                 style={{
                   marginTop: '6px',
-                  scrollMarginBottom: '96px',
+                  scrollMarginBottom: '20px',
                   background: '#fff',
                   border: '1px solid var(--border-medium)',
                   borderRadius: '10px',
@@ -790,7 +790,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
                 ref={activeDropdownRef}
                 style={{
                   marginTop: '6px',
-                  scrollMarginBottom: '96px',
+                  scrollMarginBottom: '20px',
                   background: '#fff',
                   border: '1px solid var(--border-medium)',
                   borderRadius: '10px',
