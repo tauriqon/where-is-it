@@ -11,6 +11,8 @@ import { DEFAULT_SPACE_ICONS } from '../utils/iconLoader';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
 import InlineDeleteConfirmBar from './InlineDeleteConfirmBar';
 import EditLocationPicker from './EditLocationPicker';
+import ExpirationDateField from './ExpirationDateField';
+import TagEditorField from './TagEditorField';
 import { showToast } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
 
@@ -1672,37 +1674,13 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
 
                 {isEditExtraInfoOpen && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px', borderTop: '1px solid var(--border-subtle)' }}>
-                    {/* 유통기한 카드 */}
-                    <div style={{ padding: '12px 14px', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                        <label className="form-label" style={{ margin: 0, fontSize: '14px' }}>유통기한</label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)', userSelect: 'none' }}>
-                          <input 
-                            type="checkbox" 
-                            checked={!editHasExpiration} 
-                            onChange={(e) => {
-                              setEditHasExpiration(!e.target.checked);
-                              if (e.target.checked) setEditExpirationDate('');
-                            }} 
-                            style={{ cursor: 'pointer', width: '14px', minHeight: '14px', height: 'auto', margin: 0 }}
-                          />
-                          유통기한 없음 (N/A)
-                        </label>
-                      </div>
-                      {editHasExpiration ? (
-                        <input 
-                          type="date"
-                          className="input-text"
-                          value={editExpirationDate}
-                          onChange={(e) => setEditExpirationDate(e.target.value)}
-                          style={{ minHeight: '42px', height: 'auto', padding: '0 12px', fontSize: '14px', background: '#fff' }}
-                        />
-                      ) : (
-                        <div style={{ minHeight: '42px', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', background: '#fff', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', padding: '0 12px', fontSize: '13.5px', fontWeight: '500' }}>
-                          유통기한 정보 없음 (N/A)
-                        </div>
-                      )}
-                    </div>
+                    {/* 유통기한 설정 (ON/OFF 스위치 + 원터치 기간 칩) */}
+                    <ExpirationDateField
+                      hasExpiration={editHasExpiration}
+                      expirationDate={editExpirationDate}
+                      onChangeHasExpiration={setEditHasExpiration}
+                      onChangeExpirationDate={setEditExpirationDate}
+                    />
 
                     {/* 개인 물건 설정 카드 */}
                     {ENABLE_FAMILY_SYNC && isOwner && (
@@ -1747,78 +1725,14 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
                       </div>
                     </div>
 
-                    {/* 태그 그룹 카드 */}
-                    <div style={{ padding: '12px 14px', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
-                      <label className="form-label" style={{ fontSize: '14px', marginBottom: '8px' }}>태그</label>
-                      {editTags.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
-                          {editTags.map(t => (
-                            <span key={t} className="badge badge-blue" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 9px' }}>
-                              <Tag size={11} /> {t}
-                              <button type="button" onClick={() => handleRemoveEditTag(t)} style={{ border: 'none', background: 'none', display: 'flex', cursor: 'pointer', padding: 0 }}>
-                                <X size={11} color="var(--toss-blue)" />
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        <input 
-                          type="text"
-                          className="input-text"
-                          style={{ flex: 1, minWidth: 0, width: '100%', minHeight: '42px', height: '42px', padding: '0 12px', fontSize: '14px', background: '#fff' }}
-                          placeholder="태그 입력 (Enter 또는 추가)"
-                          enterKeyHint="done"
-                          value={editTagInput}
-                          onChange={(e) => setEditTagInput(e.target.value)}
-                          onKeyDown={handleAddEditTag}
-                          onBlur={commitEditTag}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => { triggerHaptic('tickWeak'); commitEditTag(); }}
-                          disabled={!editTagInput.trim()}
-                          className="btn-secondary"
-                          style={{ width: 'auto', minWidth: '64px', minHeight: '42px', height: '42px', padding: '0 14px', flexShrink: 0, fontWeight: '700', fontSize: '14px', borderRadius: 'var(--radius-xs)', margin: 0, opacity: !editTagInput.trim() ? 0.45 : 1 }}
-                        >
-                          추가
-                        </button>
-                      </div>
-                      {allTags.length > 0 && (
-                        <div style={{ marginTop: '8px' }}>
-                          <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: '600', display: 'block', marginBottom: '6px' }}>
-                            🏷️ 기존 등록된 태그에서 선택
-                          </span>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '110px', overflowY: 'auto', padding: '2px', WebkitOverflowScrolling: 'touch' }}>
-                            {allTags.map(tag => {
-                              const isSelected = editTags.includes(tag);
-                              return (
-                                <button
-                                  key={tag}
-                                  type="button"
-                                  onClick={() => {
-                                    triggerHaptic('tickWeak');
-                                    if (isSelected) setEditTags(prev => prev.filter(t => t !== tag));
-                                    else setEditTags(prev => [...prev, tag]);
-                                  }}
-                                  style={{
-                                    display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '16px', fontSize: '12px',
-                                    fontWeight: isSelected ? '700' : '500',
-                                    border: isSelected ? '1px solid var(--toss-blue)' : '1px solid var(--border-medium)',
-                                    background: isSelected ? 'var(--toss-blue-light)' : '#ffffff',
-                                    color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  {isSelected ? <Check size={10} strokeWidth={2.8} /> : <Plus size={10} />}
-                                  <span>{tag}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                    {/* 태그 (스마트 토글 + 중복 제거) */}
+                    <TagEditorField
+                      tags={editTags}
+                      tagInput={editTagInput}
+                      allTags={allTags}
+                      onChangeTags={setEditTags}
+                      onChangeTagInput={setEditTagInput}
+                    />
 
                     {/* 설명 및 메모 카드 */}
                     <div style={{ padding: '12px 14px', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
