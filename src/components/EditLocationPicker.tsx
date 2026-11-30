@@ -141,6 +141,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
   const selectedStorage = availableStorages.find(st => st.id === storageId);
   const availableSections = sections.filter(se => se.storage_id === storageId);
   const selectedSection = availableSections.find(se => se.id === sectionId);
+  const isAddingAny = addingType !== null;
 
   const resetAddForms = () => {
     setAddingType(null);
@@ -360,7 +361,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
       >
         <div
           onClick={() => {
-            if (selectedSpace && selectedStorage && selectedSection) {
+            if (!isAddingAny && selectedSpace && selectedStorage && selectedSection) {
               triggerHaptic('tickWeak');
               onExpandedChange(false);
             }
@@ -369,11 +370,11 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            cursor: selectedSpace && selectedStorage && selectedSection ? 'pointer' : 'default'
+            cursor: !isAddingAny && selectedSpace && selectedStorage && selectedSection ? 'pointer' : 'default'
           }}
         >
           <span style={{ fontSize: '14.5px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관 위치</span>
-          {selectedSpace && selectedStorage && selectedSection && (
+          {!isAddingAny && selectedSpace && selectedStorage && selectedSection && (
             <button
               type="button"
               aria-label="보관 위치 접기"
@@ -403,13 +404,17 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
           <label className="form-label" style={{ fontSize: '13.5px', marginBottom: '6px' }}>1단계: 공간 *</label>
           <div style={{ position: 'relative' }}>
             <div
-              onClick={() => setOpenDropdown(prev => (prev === 'space' ? null : 'space'))}
+              onClick={() => {
+                if (isAddingAny) return;
+                setOpenDropdown(prev => (prev === 'space' ? null : 'space'));
+              }}
               style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                 width: '100%', minHeight: '42px', padding: '0 12px',
-                background: '#fff',
+                background: isAddingAny ? 'var(--bg-subtle)' : '#fff',
                 border: openDropdown === 'space' ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
-                borderRadius: 'var(--radius-sm)', cursor: 'pointer', fontSize: '14px',
+                borderRadius: 'var(--radius-sm)', cursor: isAddingAny ? 'not-allowed' : 'pointer',
+                opacity: isAddingAny ? 0.55 : 1, fontSize: '14px',
                 boxShadow: openDropdown === 'space' ? '0 0 0 3px rgba(49, 130, 246, 0.15)' : 'none',
                 transition: 'all 0.15s ease'
               }}
@@ -572,16 +577,16 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
           <div style={{ position: 'relative' }}>
             <div
               onClick={() => {
-                if (!spaceId) return;
+                if (!spaceId || isAddingAny) return;
                 setOpenDropdown(prev => (prev === 'storage' ? null : 'storage'));
               }}
               style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                 width: '100%', minHeight: '42px', padding: '0 12px',
-                background: spaceId ? '#fff' : 'var(--bg-subtle)',
+                background: spaceId && !isAddingAny ? '#fff' : 'var(--bg-subtle)',
                 border: openDropdown === 'storage' ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
-                borderRadius: 'var(--radius-sm)', cursor: spaceId ? 'pointer' : 'not-allowed',
-                opacity: spaceId ? 1 : 0.65, fontSize: '14px',
+                borderRadius: 'var(--radius-sm)', cursor: spaceId && !isAddingAny ? 'pointer' : 'not-allowed',
+                opacity: spaceId && !isAddingAny ? 1 : 0.55, fontSize: '14px',
                 boxShadow: openDropdown === 'storage' ? '0 0 0 3px rgba(49, 130, 246, 0.15)' : 'none',
                 transition: 'all 0.15s ease'
               }}
@@ -664,7 +669,9 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
           {addingType === 'storage' && (
             <div style={{ marginTop: '8px', padding: '12px', background: '#fff', borderRadius: '10px', border: '1.5px solid rgba(49, 130, 246, 0.35)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--toss-blue)' }}>새 수납처 추가</span>
+                <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--toss-blue)' }}>
+                  새 수납처 추가{selectedSpace ? ` · ${selectedSpace.name}` : ''}
+                </span>
                 <button type="button" onClick={resetAddForms} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px', display: 'flex' }}>
                   <X size={15} color="var(--text-tertiary)" />
                 </button>
@@ -754,16 +761,16 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
           <div style={{ position: 'relative' }}>
             <div
               onClick={() => {
-                if (!storageId) return;
+                if (!storageId || isAddingAny) return;
                 setOpenDropdown(prev => (prev === 'section' ? null : 'section'));
               }}
               style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                 width: '100%', minHeight: '42px', padding: '0 12px',
-                background: storageId ? '#fff' : 'var(--bg-subtle)',
+                background: storageId && !isAddingAny ? '#fff' : 'var(--bg-subtle)',
                 border: openDropdown === 'section' ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
-                borderRadius: 'var(--radius-sm)', cursor: storageId ? 'pointer' : 'not-allowed',
-                opacity: storageId ? 1 : 0.65, fontSize: '14px',
+                borderRadius: 'var(--radius-sm)', cursor: storageId && !isAddingAny ? 'pointer' : 'not-allowed',
+                opacity: storageId && !isAddingAny ? 1 : 0.55, fontSize: '14px',
                 boxShadow: openDropdown === 'section' ? '0 0 0 3px rgba(49, 130, 246, 0.15)' : 'none',
                 transition: 'all 0.15s ease'
               }}
@@ -846,7 +853,9 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
           {addingType === 'section' && (
             <div style={{ marginTop: '8px', padding: '12px', background: '#fff', borderRadius: '10px', border: '1.5px solid rgba(49, 130, 246, 0.35)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--toss-blue)' }}>새 세부위치 추가</span>
+                <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--toss-blue)' }}>
+                  새 세부위치 추가{selectedStorage ? ` · ${selectedStorage.name}` : ''}
+                </span>
                 <button type="button" onClick={resetAddForms} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px', display: 'flex' }}>
                   <X size={15} color="var(--text-tertiary)" />
                 </button>
