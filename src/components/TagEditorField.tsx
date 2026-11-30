@@ -141,7 +141,7 @@ export const TagEditorField: React.FC<TagEditorFieldProps> = ({
             ref={inputRef}
             type="text"
             className="input-text"
-            placeholder="#태그 입력 (예: 비상약, 공구)"
+            placeholder="태그 입력 또는 기존 태그 검색"
             enterKeyHint="done"
             value={tagInput}
             onChange={(e) => onChangeTagInput(e.target.value)}
@@ -296,11 +296,14 @@ export const TagEditorField: React.FC<TagEditorFieldProps> = ({
                   style={{
                     display: 'flex',
                     flexWrap: 'wrap',
-                    gap: '5px',
+                    gap: '6px',
                     marginTop: '7px',
-                    maxHeight: '112px',
+                    maxHeight: '140px',
                     overflowY: 'auto',
-                    padding: '2px 0',
+                    padding: '8px',
+                    background: '#fff',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: '10px',
                     WebkitOverflowScrolling: 'touch',
                   }}
                 >

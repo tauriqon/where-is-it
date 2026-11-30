@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { Calendar } from 'lucide-react';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
 
 const triggerHaptic = (type: 'tickWeak' | 'tap' = 'tickWeak') => {
@@ -48,6 +49,8 @@ export const ExpirationDateField: React.FC<ExpirationDateFieldProps> = ({
   onChangeHasExpiration,
   onChangeExpirationDate,
 }) => {
+  const dateInputRef = useRef<HTMLInputElement>(null);
+
   const handleToggle = () => {
     triggerHaptic('tickWeak');
     const next = !hasExpiration;
@@ -131,23 +134,73 @@ export const ExpirationDateField: React.FC<ExpirationDateFieldProps> = ({
         </button>
       </div>
 
-      {/* ON 상태: 날짜 선택창 + 원터치 빠른 기간 칩 */}
+      {/* ON 상태: 달력 아이콘 고정 너비 박스 + 원터치 빠른 기간 칩 */}
       {hasExpiration && (
         <>
-          <input
-            type="date"
-            className="input-text"
-            value={expirationDate}
-            onChange={(e) => onChangeExpirationDate(e.target.value)}
-            style={{
-              minHeight: '42px',
-              height: '42px',
-              padding: '0 12px',
-              fontSize: '14px',
-              background: '#fff',
-              boxSizing: 'border-box',
+          <div
+            onClick={() => {
+              try {
+                (dateInputRef.current as any)?.showPicker?.();
+              } catch {
+                dateInputRef.current?.focus();
+              }
             }}
-          />
+            style={{
+              position: 'relative',
+              width: '100%',
+              maxWidth: '100%',
+              minWidth: 0,
+              height: '42px',
+              borderRadius: '10px',
+              border: '1px solid var(--border-medium)',
+              background: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0 12px',
+              gap: '8px',
+              boxSizing: 'border-box',
+              overflow: 'hidden',
+              cursor: 'pointer',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+              <Calendar size={16} color={expirationDate ? 'var(--toss-blue)' : 'var(--text-tertiary)'} style={{ flexShrink: 0 }} />
+              <span
+                style={{
+                  fontSize: '14px',
+                  fontWeight: expirationDate ? '600' : '500',
+                  color: expirationDate ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {expirationDate || '날짜를 선택해 주세요'}
+              </span>
+            </div>
+            <span style={{ fontSize: '12px', color: 'var(--toss-blue)', fontWeight: '600', flexShrink: 0 }}>
+              선택
+            </span>
+            <input
+              ref={dateInputRef}
+              type="date"
+              value={expirationDate}
+              onChange={(e) => onChangeExpirationDate(e.target.value)}
+              aria-label="유통기한 날짜 선택"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                opacity: 0,
+                cursor: 'pointer',
+                margin: 0,
+                padding: 0,
+                border: 'none',
+              }}
+            />
+          </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
             {QUICK_PERIODS.map((period) => {

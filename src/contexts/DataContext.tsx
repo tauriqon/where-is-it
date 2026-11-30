@@ -77,16 +77,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
   const [dbError, setDbError] = useState<string | null>(null);
 
-  // 워크스페이스 내 전체 등록된 유니크 태그 목록 자동 추출
+  // 워크스페이스 내 전체 등록된 유니크 태그 목록 자동 추출 (자주 쓰는 빈도순 우선 정렬)
   const allTags = React.useMemo(() => {
-    const set = new Set<string>();
+    const counts = new Map<string, number>();
     items.forEach(it => {
       it.tags?.forEach(t => {
         const trimmed = t?.trim();
-        if (trimmed) set.add(trimmed);
+        if (trimmed) counts.set(trimmed, (counts.get(trimmed) || 0) + 1);
       });
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'))
+      .map(([tag]) => tag);
   }, [items]);
 
   const refreshData = useCallback(async (silent = false) => {
