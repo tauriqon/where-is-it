@@ -568,19 +568,29 @@ const AppContent: React.FC = () => {
       (group.my_role === 'owner' || (activeGroup?.id === group.id && authIsOwner))
     );
 
+  const ownedGroupCount = myGroups.filter(g => isPrimaryPersonalGroup(g) || isRestoredOwnedGroup(g)).length;
+
   const getStorageDisplayName = (
     group?: { id: string; owner_id: string; owner_name?: string | null; my_role?: string; code: string } | null
   ) => {
-    if (isPrimaryPersonalGroup(group)) return '내 개인 보관소';
+    const ownedByMe = isPrimaryPersonalGroup(group) || isRestoredOwnedGroup(group);
+    if (ownedByMe) {
+      if (ownedGroupCount <= 1 || isPrimaryPersonalGroup(group)) return '내 보관소';
+      const owner = group?.owner_name?.trim();
+      if (owner && owner !== '소유자') {
+        return owner.endsWith('님') ? `${owner}의 보관소` : `${owner}님의 보관소`;
+      }
+      return '복구된 내 보관소';
+    }
     const owner = group?.owner_name?.trim();
     if (owner && owner !== '소유자') {
       return owner.endsWith('님') ? `${owner}의 보관소` : `${owner}님의 보관소`;
     }
-    return isRestoredOwnedGroup(group) ? '복구된 내 보관소' : '가족 공유 보관소';
+    return '가족 공유 보관소';
   };
 
   const activeIsOwnedByMe = isPrimaryPersonalGroup(activeGroup) || isRestoredOwnedGroup(activeGroup);
-  const workspaceDisplayName = getStorageDisplayName(activeGroup);
+  const workspaceDisplayName = activeIsOwnedByMe ? '내 보관소' : getStorageDisplayName(activeGroup);
   const workspaceIcon = activeIsOwnedByMe ? '👤' : '👨‍👩‍👧‍👦';
 
   return (
@@ -947,11 +957,11 @@ const AppContent: React.FC = () => {
               const isRestoredOwned = isRestoredOwnedGroup(g);
               const isOwnedByMe = isPrimaryPersonal || isRestoredOwned;
               const groupTitle = getStorageDisplayName(g);
-              const groupSubtitle = isPrimaryPersonal
-                ? '내 기기 전용 보관소 (데이터 안전 보존)'
-                : isRestoredOwned
-                  ? '복구된 내 보관소 (데이터 안전 보존)'
-                  : `가족 공유 보관소 · 소유자: ${g.owner_name || '소유자'}`;
+              const groupSubtitle = isOwnedByMe
+                ? (ownedGroupCount <= 1 || isPrimaryPersonal
+                    ? '내 보관소 (데이터 안전 보존)'
+                    : '복구된 내 보관소 (데이터 안전 보존)')
+                : `가족 공유 보관소 · 소유자: ${g.owner_name || '소유자'}`;
               const icon = isOwnedByMe ? '👤' : '👨‍👩‍👧‍👦';
 
               return (
@@ -1018,7 +1028,7 @@ const AppContent: React.FC = () => {
                             background: isCurrent ? 'rgba(49, 130, 246, 0.15)' : '#f1f3f5',
                             color: isCurrent ? 'var(--toss-blue)' : 'var(--text-secondary)'
                           }}>
-                            {isPrimaryPersonal ? '기본' : '복구'}
+                            {ownedGroupCount <= 1 || isPrimaryPersonal ? '기본' : '복구'}
                           </span>
                         )}
                       </div>

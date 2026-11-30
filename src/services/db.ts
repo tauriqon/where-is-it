@@ -1009,7 +1009,7 @@ export const dbService = {
           }
         });
 
-        return rawGroups.map((g) => {
+        let resolvedGroups = rawGroups.map((g) => {
           const myRole = g.owner_id === userId ? 'owner' : (myRoleMap[g.id] || 'member');
           const myOwnName = ownerNameMap[`${g.id}_${userId}`];
           const resolvedOwnerName =
@@ -1022,6 +1022,34 @@ export const dbService = {
             owner_name: resolvedOwnerName
           };
         });
+
+        // 4. 마스터 복구 키로 복구한 내 소유 보관소가 이미 존재할 때, 새 기기에서 자동 생성된 텅 빈 기본 보관소(물건 0, 공간 0)는 자동 정리
+        const hasRestoredOwnedGroup = resolvedGroups.some(g => g.my_role === 'owner' && g.owner_id !== userId);
+        if (hasRestoredOwnedGroup) {
+          const savedActiveGroupId = typeof window !== 'undefined' ? localStorage.getItem('wii_active_group_id') : null;
+          const redundantDefaultCandidates = resolvedGroups.filter(
+            g => g.owner_id === userId && g.id !== savedActiveGroupId
+          );
+          for (const candidate of redundantDefaultCandidates) {
+            try {
+              const [{ count: itemCount }, { count: spaceCount }] = await Promise.all([
+                supabase.from('items').select('id', { count: 'exact', head: true }).eq('group_id', candidate.id),
+                supabase.from('spaces').select('id', { count: 'exact', head: true }).eq('group_id', candidate.id)
+              ]);
+              if ((itemCount || 0) === 0 && (spaceCount || 0) === 0) {
+                resolvedGroups = resolvedGroups.filter(g => g.id !== candidate.id);
+                // 백그라운드에서 빈 중복 보관소 영구 정리
+                supabase.from('group_members').delete().eq('group_id', candidate.id).then(() =>
+                  supabase.from('groups').delete().eq('id', candidate.id)
+                );
+              }
+            } catch (cleanErr) {
+              console.warn('[Self-Healing] Empty redundant personal group check failed:', cleanErr);
+            }
+          }
+        }
+
+        return resolvedGroups;
       } else {
         const user = getLocal<UserSession | null>(STORAGE_KEYS.USER, { id: 'mock-user', is_anonymous: true });
         const mockMembers = getLocal<GroupMember[]>('wii_mock_group_members', []);

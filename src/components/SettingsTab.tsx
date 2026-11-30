@@ -300,13 +300,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     ? activeGroup
     : (myGroups.find(g => user && g.owner_id === user.id) || activeGroup);
   const ownerGroup = myOwnGroup || activeGroup;
-  const isOwnerActive = Boolean(authIsOwner || (activeGroup && user && (activeGroup.owner_id === user.id || activeGroupMembers.some(m => m.user_id === user.id && m.role === 'owner'))));
+  const isOwnerActive = Boolean(authIsOwner || (activeGroup && user && (activeGroup.owner_id === user.id || activeGroup.my_role === 'owner' || activeGroupMembers.some(m => m.user_id === user.id && m.role === 'owner'))));
 
-  // 보관소 복구 코드 및 기기 변경 복원 상태
+  // 보관소 복구 코드 및 기기 변경 복원 상태 (현재 사용 중인 내 소유 보관소의 코드를 최우선 표시)
   const [recoveryInput, setRecoveryInput] = useState('');
   const [isRestoring, setIsRestoring] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
-  const myRecoveryCode = myOwnGroup?.code || activeGroup?.code || '';
+  const myRecoveryCode = (isOwnerActive && activeGroup?.code)
+    ? activeGroup.code
+    : (myOwnGroup?.code || activeGroup?.code || '');
 
   // 앱 평가 및 리뷰 바텀시트 상태
   const [isReviewSheetOpen, setIsReviewSheetOpen] = useState(false);
