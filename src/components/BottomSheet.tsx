@@ -34,6 +34,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const [hasDraggedOnce, setHasDraggedOnce] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -41,6 +42,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       setDragY(0);
       setIsDragging(false);
       setIsClosing(false);
+      setHasDraggedOnce(false);
       dragStartRef.current = null;
       dragMovedRef.current = false;
       // 바텀시트가 새로 열릴 때(false -> true) 1회만 스크롤 최상단으로 초기화
@@ -72,6 +74,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
     dragStartRef.current = { y: e.clientY, time: performance.now() };
     dragMovedRef.current = false;
+    setHasDraggedOnce(true);
     setIsDragging(true);
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -125,7 +128,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       ? Math.max(0.15, 1 - dragY / 380)
       : undefined;
 
-  const hasGestureTransform = isClosing || isDragging || dragY > 0;
+  const hasGestureTransform = isClosing || isDragging || dragY > 0 || hasDraggedOnce;
 
   const sheetTransformStyle: React.CSSProperties = isClosing
     ? {
@@ -139,7 +142,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           transform: `translateY(${dragY}px)`,
           transition: 'none',
         }
-      : dragY > 0
+      : hasGestureTransform
         ? {
             animation: 'none',
             transform: `translateY(${dragY}px)`,
