@@ -105,8 +105,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     dragStartRef.current = null;
     setIsDragging(false);
 
-    // 90px 이상 드래그하거나, 아래로 빠르게 던지는 플릭 제스처 시 닫기
-    if (deltaY >= 90 || (velocityY >= 0.45 && deltaY >= 24)) {
+    // 200px 이상 드래그하거나, 아래로 빠르게 던지는 플릭 제스처(50px 이상 이동) 시 닫기
+    if (deltaY >= 200 || (velocityY >= 0.45 && deltaY >= 50)) {
       setIsClosing(true);
       closeTimerRef.current = window.setTimeout(() => {
         closeTimerRef.current = null;
