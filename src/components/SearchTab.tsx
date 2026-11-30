@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Search, Tag, X, ChevronRight, ChevronLeft, ChevronDown, Archive, Clock, Calendar, Camera, Trash2, Check, Plus, AlertCircle } from 'lucide-react';
+import { Search, Tag, X, ChevronRight, ChevronLeft, ChevronDown, Archive, Clock, Calendar, Camera, Trash2, Check, Plus, AlertCircle, List, LayoutGrid } from 'lucide-react';
 import type { Item } from '../types';
 import BottomSheet from './BottomSheet';
 import EmojiIcon from './EmojiIcon';
@@ -72,6 +72,81 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Item[]>([]);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [selectedFilterSpaceId, setSelectedFilterSpaceId] = useState<string | null>(null);
+  const [searchViewMode, setSearchViewMode] = useState<'list' | 'grid'>(() => {
+    try {
+      return localStorage.getItem('wii_search_view_mode') === 'grid' ? 'grid' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+
+  // 검색어 변경 시 공간 필터 초기화
+  useEffect(() => {
+    setSelectedFilterSpaceId(null);
+  }, [query]);
+
+  // 검색어 하이라이트 헬퍼
+  const highlightText = (text: string, keyword: string): React.ReactNode => {
+    const clean = keyword.trim();
+    if (!clean || !text) return text;
+    try {
+      const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+      if (parts.length <= 1) return text;
+      return parts.map((part, idx) =>
+        part.toLowerCase() === clean.toLowerCase() ? (
+          <mark
+            key={idx}
+            style={{
+              background: 'rgba(49, 130, 246, 0.14)',
+              color: 'var(--toss-blue)',
+              fontWeight: '700',
+              borderRadius: '3px',
+              padding: '0 1px',
+            }}
+          >
+            {part}
+          </mark>
+        ) : (
+          part
+        )
+      );
+    } catch {
+      return text;
+    }
+  };
+
+  // 물건이 속한 1단계 공간 정보 조회
+  const getItemSpace = (sectionId: string) => {
+    const sec = sections.find(s => s.id === sectionId);
+    if (!sec) return null;
+    const st = storages.find(s => s.id === sec.storage_id);
+    if (!st) return null;
+    return spaces.find(sp => sp.id === st.space_id) || null;
+  };
+
+  // 검색 결과 내 공간별 집계 (2개 이상 공간에 걸쳐 있을 때 필터 칩 제공)
+  const resultSpaces = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; icon: string; count: number }>();
+    results.forEach(item => {
+      const sp = getItemSpace(item.section_id);
+      if (!sp) return;
+      const existing = map.get(sp.id);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(sp.id, { id: sp.id, name: sp.name, icon: sp.icon, count: 1 });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'));
+  }, [results, sections, storages, spaces]);
+
+  // 공간 필터링이 적용된 최종 검색 결과
+  const displayedResults = useMemo(() => {
+    if (!selectedFilterSpaceId) return results;
+    return results.filter(item => getItemSpace(item.section_id)?.id === selectedFilterSpaceId);
+  }, [results, selectedFilterSpaceId, sections, storages, spaces]);
   
   // 물건 상세 모달 상태
   const [viewItemId, setViewItemId] = useState<string | null>(null);
@@ -669,126 +744,374 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
 
       {/* 검색 결과 목록 */}
       {query.trim() ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '600', marginBottom: '4px' }}>
-            검색 결과 {results.length}개
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {/* 결과 개수 + 리스트/2열 사진 보기 전환 */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' }}>
+            <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)', fontWeight: '600' }}>
+              검색 결과 <strong style={{ color: 'var(--toss-blue)' }}>{displayedResults.length}</strong>개
+              {selectedFilterSpaceId && (
+                <span style={{ color: 'var(--text-tertiary)', fontWeight: '500' }}> / 전체 {results.length}</span>
+              )}
+            </div>
+            {results.length >= 2 && (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-medium)',
+                  borderRadius: '9px',
+                  padding: '2px',
+                  height: '32px',
+                  boxSizing: 'border-box',
+                  flexShrink: 0
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setSearchViewMode('list');
+                    try { localStorage.setItem('wii_search_view_mode', 'list'); } catch {}
+                  }}
+                  aria-label="리스트 보기"
+                  title="리스트 보기"
+                  style={{
+                    width: '28px',
+                    height: '26px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: searchViewMode === 'list' ? '#fff' : 'transparent',
+                    color: searchViewMode === 'list' ? 'var(--toss-blue)' : 'var(--text-tertiary)',
+                    boxShadow: searchViewMode === 'list' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    padding: 0
+                  }}
+                >
+                  <List size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setSearchViewMode('grid');
+                    try { localStorage.setItem('wii_search_view_mode', 'grid'); } catch {}
+                  }}
+                  aria-label="2열 사진 보기"
+                  title="2열 사진 보기"
+                  style={{
+                    width: '28px',
+                    height: '26px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: searchViewMode === 'grid' ? '#fff' : 'transparent',
+                    color: searchViewMode === 'grid' ? 'var(--toss-blue)' : 'var(--text-tertiary)',
+                    boxShadow: searchViewMode === 'grid' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    padding: 0
+                  }}
+                >
+                  <LayoutGrid size={15} />
+                </button>
+              </div>
+            )}
           </div>
 
-          {results.length === 0 ? (
+          {/* 공간별 빠른 필터 칩 (검색 결과가 2개 이상 공간에 분포할 때 표시) */}
+          {resultSpaces.length >= 2 && (
+            <div
+              className="no-scrollbar"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                overflowX: 'auto',
+                whiteSpace: 'nowrap',
+                paddingBottom: '2px',
+                WebkitOverflowScrolling: 'touch'
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tickWeak');
+                  setSelectedFilterSpaceId(null);
+                }}
+                style={{
+                  padding: '5px 11px',
+                  borderRadius: '16px',
+                  border: '1px solid',
+                  borderColor: selectedFilterSpaceId === null ? 'var(--toss-blue)' : 'var(--border-medium)',
+                  background: selectedFilterSpaceId === null ? 'var(--toss-blue)' : '#fff',
+                  color: selectedFilterSpaceId === null ? '#fff' : 'var(--text-secondary)',
+                  fontSize: '12.5px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                전체 {results.length}
+              </button>
+              {resultSpaces.map(sp => {
+                const isActive = selectedFilterSpaceId === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tickWeak');
+                      setSelectedFilterSpaceId(prev => (prev === sp.id ? null : sp.id));
+                    }}
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: '16px',
+                      border: '1px solid',
+                      borderColor: isActive ? 'var(--toss-blue)' : 'var(--border-medium)',
+                      background: isActive ? 'var(--toss-blue-light)' : '#fff',
+                      color: isActive ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                      fontSize: '12.5px',
+                      fontWeight: isActive ? '700' : '600',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                  >
+                    <EmojiIcon icon={sp.icon} size={13} />
+                    <span>{sp.name}</span>
+                    <span style={{ opacity: 0.7, fontSize: '11.5px' }}>{sp.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {displayedResults.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-tertiary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
               <Archive size={36} strokeWidth={1.5} />
               <span>일치하는 물건을 찾지 못했습니다.<br />초성이나 태그를 다시 확인해 보세요.</span>
             </div>
-          ) : (
-            results.map(item => (
-              <div
-                key={item.id}
-                className="toss-card toss-card-interactive"
-                style={{ margin: 0, padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
-                onClick={() => {
-                  handleSearchSubmit(query); // 최근 검색어 추가
-                  setViewItemId(item.id);
-                  setIsDetailOpen(true);
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                  {item.image_url ? (
-                    <img src={item.image_url} alt={item.name} style={{ width: '48px', height: '48px', borderRadius: '8px', objectFit: 'contain', background: '#f8f9fa' }} />
-                  ) : (
-                    <div style={{ width: '48px', height: '48px', borderRadius: '8px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px' }}>
-                      📦
-                    </div>
-                  )}
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
-                      <h4 style={{ fontSize: '17px', fontWeight: '600', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                        {item.name}
-                      </h4>
-                      {item.is_private && (
-                        <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', border: '1px solid rgba(49, 130, 246, 0.2)', padding: '2px 6px', borderRadius: '4px' }}>
-                          🔒 개인
-                        </span>
-                      )}
-                      {item.quantity > 1 && (
-                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', background: 'var(--bg-input)', padding: '2px 6px', borderRadius: '4px' }}>
-                          x{item.quantity}
-                        </span>
-                      )}
-                      {item.expiration_date && (
-                        (() => {
-                          const badge = getExpirationBadgeInfo(item.expiration_date);
-                          return (
-                            <span style={{ 
-                              fontSize: '11px', 
-                              fontWeight: '700', 
-                              color: badge.color, 
-                              background: badge.bg, 
-                              border: badge.border, 
-                              padding: '2px 6px', 
-                              borderRadius: '4px',
-                              display: 'inline-flex',
-                              alignItems: 'center'
-                            }}>
-                              {badge.label}
-                            </span>
-                          );
-                        })()
-                      )}
-                    </div>
-                    {item.description && (
-                      <p style={{ 
-                        fontSize: '13px', 
-                        color: 'var(--text-secondary)', 
-                        textOverflow: 'ellipsis', 
-                        overflow: 'hidden', 
-                        whiteSpace: 'nowrap',
-                        margin: '2px 0'
-                      }}>
-                        {item.description}
-                      </p>
+          ) : searchViewMode === 'grid' ? (
+            /* 2열 사진 보기 (Grid View) */
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+              {displayedResults.map(item => (
+                <div
+                  key={item.id}
+                  className="toss-card toss-card-interactive"
+                  style={{
+                    margin: 0,
+                    padding: '8px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '7px',
+                    minWidth: 0
+                  }}
+                  onClick={() => {
+                    handleSearchSubmit(query);
+                    setViewItemId(item.id);
+                    setIsDetailOpen(true);
+                  }}
+                >
+                  <div style={{ position: 'relative', width: '100%', height: '112px', borderRadius: '8px', overflow: 'hidden', background: '#f8f9fa', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {item.image_url ? (
+                      <img src={item.image_url} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                    ) : (
+                      <div style={{ width: '100%', height: '100%', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '34px' }}>
+                        📦
+                      </div>
                     )}
-                    <p style={{ fontSize: '14px', color: 'var(--text-tertiary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                    {item.quantity > 1 && (
+                      <span style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '11px', fontWeight: '700', color: '#fff', background: 'rgba(0, 0, 0, 0.62)', padding: '2px 6px', borderRadius: '8px' }}>
+                        x{item.quantity}
+                      </span>
+                    )}
+                    {item.is_private && (
+                      <span style={{ position: 'absolute', top: '6px', left: '6px', fontSize: '10.5px', fontWeight: '700', color: 'var(--toss-blue)', background: 'rgba(255, 255, 255, 0.92)', padding: '2px 5px', borderRadius: '6px' }}>
+                        🔒
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ minWidth: 0, padding: '0 2px' }}>
+                    <h4 style={{ fontSize: '14px', fontWeight: '600', margin: 0, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', color: 'var(--text-primary)' }}>
+                      {highlightText(item.name, query)}
+                    </h4>
+                    <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', margin: '3px 0 0 0' }}>
                       {getItemPath(item.section_id)}
                     </p>
+                    {item.expiration_date && (() => {
+                      const badge = getExpirationBadgeInfo(item.expiration_date);
+                      return (
+                        <span style={{
+                          marginTop: '4px',
+                          fontSize: '10.5px',
+                          fontWeight: '700',
+                          color: badge.color,
+                          background: badge.bg,
+                          border: badge.border,
+                          padding: '1px 5px',
+                          borderRadius: '4px',
+                          display: 'inline-flex',
+                          alignItems: 'center'
+                        }}>
+                          {badge.label}
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
-                <ChevronRight size={18} color="var(--text-tertiary)" />
-              </div>
-            ))
+              ))}
+            </div>
+          ) : (
+            /* 컴팩트 리스트 보기 (위치 탐색과 통일 + 검색어 하이라이트) */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+              {displayedResults.map(item => (
+                <div
+                  key={item.id}
+                  className="toss-card toss-card-interactive"
+                  style={{ margin: 0, padding: '9px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}
+                  onClick={() => {
+                    handleSearchSubmit(query);
+                    setViewItemId(item.id);
+                    setIsDetailOpen(true);
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                    {item.image_url ? (
+                      <img src={item.image_url} alt={item.name} style={{ width: '44px', height: '44px', borderRadius: '8px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
+                    ) : (
+                      <div style={{ width: '44px', height: '44px', borderRadius: '8px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', flexShrink: 0 }}>
+                        📦
+                      </div>
+                    )}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                        <h4 style={{ fontSize: '15.5px', fontWeight: '600', margin: 0, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                          {highlightText(item.name, query)}
+                        </h4>
+                        {item.is_private && (
+                          <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', border: '1px solid rgba(49, 130, 246, 0.2)', padding: '1px 5px', borderRadius: '4px' }}>
+                            🔒 개인
+                          </span>
+                        )}
+                        {item.quantity > 1 && (
+                          <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', background: 'var(--bg-input)', padding: '1px 5px', borderRadius: '4px' }}>
+                            x{item.quantity}
+                          </span>
+                        )}
+                        {item.expiration_date && (
+                          (() => {
+                            const badge = getExpirationBadgeInfo(item.expiration_date);
+                            return (
+                              <span style={{ 
+                                fontSize: '10.5px', 
+                                fontWeight: '700', 
+                                color: badge.color, 
+                                background: badge.bg, 
+                                border: badge.border, 
+                                padding: '1px 5px', 
+                                borderRadius: '4px',
+                                display: 'inline-flex',
+                                alignItems: 'center'
+                              }}>
+                                {badge.label}
+                              </span>
+                            );
+                          })()
+                        )}
+                      </div>
+                      {item.description && (
+                        <p style={{ 
+                          fontSize: '12.5px', 
+                          color: 'var(--text-secondary)', 
+                          textOverflow: 'ellipsis', 
+                          overflow: 'hidden', 
+                          whiteSpace: 'nowrap',
+                          margin: '2px 0 0 0'
+                        }}>
+                          {highlightText(item.description, query)}
+                        </p>
+                      )}
+                      <p style={{ fontSize: '12.5px', color: 'var(--text-tertiary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', margin: '2px 0 0 0' }}>
+                        {getItemPath(item.section_id)}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} color="var(--text-tertiary)" style={{ flexShrink: 0 }} />
+                </div>
+              ))}
+            </div>
           )}
 
         </div>
       ) : (
-        /* 초기 기본 뷰: 최근 검색어 & 추천 태그 */
-        <div>
-          {/* 최근 검색어 */}
+        /* 초기 기본 뷰: 가로 스크롤 최근 검색어 칩 & 자주 찾는 태그 */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+          {/* 최근 검색어 (가로 스크롤 캡슐 칩) */}
           {recentSearches.length > 0 && (
-            <div style={{ marginBottom: '28px' }}>
-              <div className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>최근 검색어</span>
+            <div>
+              <div className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <span style={{ fontSize: '14px', fontWeight: '700' }}>최근 검색어</span>
                 <button
-                  onClick={() => { setRecentSearches([]); localStorage.removeItem('wii_recent_searches'); }}
-                  style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', fontSize: '14px', cursor: 'pointer' }}
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setRecentSearches([]);
+                    localStorage.removeItem('wii_recent_searches');
+                  }}
+                  style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer', padding: '2px 4px' }}
                 >
                   전체 삭제
                 </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '10px' }}>
+              <div
+                className="no-scrollbar"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  overflowX: 'auto',
+                  whiteSpace: 'nowrap',
+                  paddingBottom: '2px',
+                  WebkitOverflowScrolling: 'touch'
+                }}
+              >
                 {recentSearches.map(term => (
                   <div
                     key={term}
-                    onClick={() => handleSearchSubmit(term)}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
+                    onClick={() => {
+                      triggerHaptic('tickWeak');
+                      handleSearchSubmit(term);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 10px 6px 12px',
+                      borderRadius: '18px',
+                      background: '#fff',
+                      border: '1px solid var(--border-medium)',
+                      color: 'var(--text-primary)',
+                      fontSize: '13.5px',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-secondary)' }}>
-                      <Clock size={16} color="var(--text-tertiary)" />
-                      <span style={{ fontSize: '17px' }}>{term}</span>
-                    </div>
+                    <Clock size={13} color="var(--text-tertiary)" />
+                    <span>{term}</span>
                     <button
+                      type="button"
                       onClick={(e) => handleClearRecentSearch(term, e)}
-                      style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                      aria-label={`${term} 삭제`}
+                      style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px', display: 'flex', color: 'var(--text-tertiary)' }}
                     >
-                      <X size={14} color="var(--text-tertiary)" />
+                      <X size={13} />
                     </button>
                   </div>
                 ))}
@@ -796,33 +1119,35 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
             </div>
           )}
 
-          {/* 추천 태그 */}
+          {/* 자주 찾는 태그 (#태그 깔끔 칩) */}
           {popularTags.length > 0 && (
             <div>
-              <label className="form-label">자주 찾는 태그</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+              <label className="form-label" style={{ fontSize: '14px', fontWeight: '700', marginBottom: '10px' }}>자주 찾는 태그</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
                 {popularTags.map(tag => (
                   <button
                     key={tag}
-                    onClick={() => handleSearchSubmit(tag)}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tickWeak');
+                      handleSearchSubmit(tag);
+                    }}
                     style={{
-                      border: '1px solid var(--border-medium)',
-                      background: 'var(--bg-subtle)',
-                      padding: '8px 12px',
-                      borderRadius: '20px',
-                      fontSize: '14px',
-                      color: 'var(--text-secondary)',
+                      border: '1px solid rgba(49, 130, 246, 0.2)',
+                      background: 'var(--toss-blue-light)',
+                      padding: '6px 12px',
+                      borderRadius: '16px',
+                      fontSize: '13px',
+                      fontWeight: '600',
+                      color: 'var(--toss-blue)',
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '4px',
-                      transition: 'background var(--transition-fast)'
+                      gap: '2px',
+                      transition: 'opacity var(--transition-fast)'
                     }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = 'var(--border-subtle)'}
-                    onMouseLeave={(e) => e.currentTarget.style.background = 'var(--bg-subtle)'}
                   >
-                    <Tag size={12} color="var(--toss-blue)" />
-                    {tag}
+                    <span>#{tag}</span>
                   </button>
                 ))}
               </div>
