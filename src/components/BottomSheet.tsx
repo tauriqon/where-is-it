@@ -108,7 +108,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       closeTimerRef.current = window.setTimeout(() => {
         closeTimerRef.current = null;
         onClose();
-      }, 180);
+      }, 200);
     } else {
       setDragY(0);
     }
@@ -125,18 +125,23 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       ? Math.max(0.15, 1 - dragY / 380)
       : undefined;
 
+  const hasGestureTransform = isClosing || isDragging || dragY > 0;
+
   const sheetTransformStyle: React.CSSProperties = isClosing
     ? {
+        animation: 'none',
         transform: 'translateY(100%)',
-        transition: 'transform 180ms ease-out',
+        transition: 'transform 200ms cubic-bezier(0.32, 0.72, 0, 1)',
       }
     : isDragging
       ? {
+          animation: 'none',
           transform: `translateY(${dragY}px)`,
           transition: 'none',
         }
       : dragY > 0
         ? {
+            animation: 'none',
             transform: `translateY(${dragY}px)`,
             transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
           }
@@ -145,7 +150,15 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   return createPortal(
     <div
       className="bottom-sheet-backdrop"
-      style={backdropOpacity !== undefined ? { opacity: backdropOpacity, transition: isDragging ? 'none' : 'opacity 180ms ease-out' } : undefined}
+      style={
+        hasGestureTransform
+          ? {
+              animation: 'none',
+              opacity: backdropOpacity ?? 1,
+              transition: isDragging ? 'none' : 'opacity 200ms ease-out',
+            }
+          : undefined
+      }
       onClick={onClose}
     >
       <div 
