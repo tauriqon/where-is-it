@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
-import { Search, Archive, ChevronRight, Plus, Clock } from 'lucide-react';
+import { Search, Archive, ChevronRight, Clock } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
 import ItemDetailBottomSheet from './ItemDetailBottomSheet';
@@ -110,28 +110,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     }
   }, [expirationImminentItems.length]);
 
-  // 총 물건 수량 합계 및 공간별 물건 수 집계
+  // 총 물건 수량 합계
   const totalQuantity = useMemo(
     () => items.reduce((sum, it) => sum + (it.quantity || 1), 0),
     [items]
   );
-
-  const spaceItemCounts = useMemo(() => {
-    const storageToSpace = new Map<string, string>();
-    storages.forEach(st => storageToSpace.set(st.id, st.space_id));
-    const sectionToSpace = new Map<string, string>();
-    sections.forEach(sec => {
-      const spId = storageToSpace.get(sec.storage_id);
-      if (spId) sectionToSpace.set(sec.id, spId);
-    });
-
-    const counts = new Map<string, number>();
-    items.forEach(it => {
-      const spId = sectionToSpace.get(it.section_id);
-      if (spId) counts.set(spId, (counts.get(spId) || 0) + 1);
-    });
-    return counts;
-  }, [items, storages, sections]);
 
   // 물건의 전체 경로 구하기 (예: "안방 > 옷장 > 첫째 서랍")
   const getItemPath = (sectionId: string) => {
@@ -170,199 +153,91 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   return (
     <div className="page-transition">
-      {/* 1. 보관 현황 Hero 카드 (터치 시 해당 탭 이동) */}
+      {/* 1. 보관 현황 Hero 카드 */}
       <div
         style={{
           background: 'linear-gradient(135deg, #f4f8ff 0%, #ffffff 55%, #f7faff 100%)',
           border: '1px solid rgba(49, 130, 246, 0.18)',
           borderRadius: '18px',
           padding: '14px 14px 12px 14px',
-          marginBottom: '12px',
+          marginBottom: '14px',
           boxShadow: '0 6px 20px rgba(49, 130, 246, 0.06)'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', padding: '0 2px' }}>
+        <div style={{ marginBottom: '10px', padding: '0 2px' }}>
           <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-secondary)', letterSpacing: '-0.2px' }}>
             우리 집 보관 현황
-          </span>
-          <span
-            style={{
-              fontSize: '11.5px',
-              fontWeight: '700',
-              color: 'var(--toss-blue)',
-              background: 'rgba(49, 130, 246, 0.1)',
-              padding: '2px 8px',
-              borderRadius: '10px'
-            }}
-          >
-            {items.length}종 등록됨
           </span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('tickWeak');
-              onNavigateTab('search');
-            }}
+          <div
             style={{
               background: 'rgba(255, 255, 255, 0.85)',
               border: '1px solid rgba(49, 130, 246, 0.1)',
               borderRadius: '12px',
               padding: '10px 6px',
-              textAlign: 'center',
-              cursor: 'pointer'
+              textAlign: 'center'
             }}
           >
             <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginBottom: '3px', fontWeight: '600' }}>총 물건 수량</div>
             <div style={{ fontSize: '19px', fontWeight: '800', color: 'var(--toss-blue)', letterSpacing: '-0.3px' }}>{totalQuantity}개</div>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('tickWeak');
-              onNavigateTab('explore');
-            }}
+          <div
             style={{
               background: 'rgba(255, 255, 255, 0.85)',
               border: '1px solid var(--border-subtle)',
               borderRadius: '12px',
               padding: '10px 6px',
-              textAlign: 'center',
-              cursor: 'pointer'
+              textAlign: 'center'
             }}
           >
             <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginBottom: '3px', fontWeight: '600' }}>보관 공간</div>
             <div style={{ fontSize: '19px', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>{spaces.length}곳</div>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('tickWeak');
-              onNavigateTab('explore');
-            }}
+          <div
             style={{
               background: 'rgba(255, 255, 255, 0.85)',
               border: '1px solid var(--border-subtle)',
               borderRadius: '12px',
               padding: '10px 6px',
-              textAlign: 'center',
-              cursor: 'pointer'
+              textAlign: 'center'
             }}
           >
             <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginBottom: '3px', fontWeight: '600' }}>등록된 수납처</div>
             <div style={{ fontSize: '19px', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>{storages.length}개</div>
-          </button>
+          </div>
         </div>
       </div>
 
-      {/* 2. 퀵 서치 + 빠른 등록 바 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: spaces.length > 0 ? '14px' : '20px' }}>
-        <div 
-          onClick={() => {
-            triggerHaptic('tickWeak');
-            onNavigateTab('search');
-          }}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            background: '#ffffff',
-            padding: '12px 16px',
-            borderRadius: '18px',
-            border: '1.5px solid rgba(49, 130, 246, 0.22)',
-            boxShadow: '0 4px 14px rgba(49, 130, 246, 0.07)',
-            cursor: 'pointer'
-          }}
-        >
-          <div className="animate-icon-pulse" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Search size={18} color="var(--toss-blue)" strokeWidth={2.5} style={{ flexShrink: 0 }} />
-          </div>
-          <span style={{ color: 'var(--text-secondary)', fontSize: '14.5px', fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            어떤 물건을 찾고 계신가요?
-          </span>
+      {/* 2. 퀵 서치 바 */}
+      <div 
+        onClick={() => {
+          triggerHaptic('tickWeak');
+          onNavigateTab('search');
+        }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          background: '#ffffff',
+          padding: '13px 18px',
+          borderRadius: '20px',
+          border: '1.5px solid rgba(49, 130, 246, 0.22)',
+          boxShadow: '0 4px 14px rgba(49, 130, 246, 0.07)',
+          cursor: 'pointer',
+          marginBottom: '20px'
+        }}
+      >
+        <div className="animate-icon-pulse" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Search size={19} color="var(--toss-blue)" strokeWidth={2.5} style={{ flexShrink: 0 }} />
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('tap');
-            onNavigateTab('add');
-          }}
-          style={{
-            height: '46px',
-            padding: '0 14px',
-            borderRadius: '18px',
-            border: 'none',
-            background: 'var(--toss-blue)',
-            color: '#fff',
-            fontSize: '14px',
-            fontWeight: '700',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-            cursor: 'pointer',
-            flexShrink: 0,
-            boxShadow: '0 4px 12px rgba(49, 130, 246, 0.28)'
-          }}
-        >
-          <Plus size={17} strokeWidth={2.6} />
-          <span>등록</span>
-        </button>
+        <span style={{ color: 'var(--text-secondary)', fontSize: '15px', fontWeight: '600', flex: 1 }}>
+          어떤 물건을 찾고 계신가요?
+        </span>
       </div>
-
-      {/* 3. 우리 집 공간 바로가기 가로 스트립 */}
-      {spaces.length > 0 && (
-        <div style={{ marginBottom: '20px' }}>
-          <div
-            className="no-scrollbar"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '7px',
-              overflowX: 'auto',
-              whiteSpace: 'nowrap',
-              paddingBottom: '2px',
-              WebkitOverflowScrolling: 'touch'
-            }}
-          >
-            {spaces.map(sp => {
-              const count = spaceItemCounts.get(sp.id) || 0;
-              return (
-                <button
-                  key={sp.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tickWeak');
-                    onNavigateTab('explore', { spaceId: sp.id });
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 12px',
-                    borderRadius: '16px',
-                    background: '#fff',
-                    border: '1px solid var(--border-medium)',
-                    boxShadow: '0 1px 4px rgba(0, 0, 0, 0.02)',
-                    cursor: 'pointer',
-                    flexShrink: 0
-                  }}
-                >
-                  <EmojiIcon icon={sp.icon} size={15} />
-                  <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>{sp.name}</span>
-                  <span style={{ fontSize: '12px', fontWeight: '700', color: count > 0 ? 'var(--toss-blue)' : 'var(--text-tertiary)' }}>{count}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* 4. 유통기한 도래 물건 (컴팩트 카드 + 헤더 전체 보기) */}
       {expirationImminentItems.length > 0 && (
