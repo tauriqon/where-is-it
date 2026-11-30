@@ -68,8 +68,10 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
   
   // 파일 입력 Ref 선언 ( label 터치 오류 차단용 )
   const editFileInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [query, setQuery] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [results, setResults] = useState<Item[]>([]);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [selectedFilterSpaceId, setSelectedFilterSpaceId] = useState<string | null>(null);
@@ -401,6 +403,8 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
     if (!term) return;
 
     setQuery(term);
+    setIsSearchFocused(false);
+    searchInputRef.current?.blur();
 
     // 중복 제거 및 최근 5개 유지
     setRecentSearches(prev => {
@@ -570,7 +574,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
   useEffect(() => {
     if (!registerBackHandler) return;
 
-    const hasBackAction = !!viewItemId || isEditing;
+    const hasBackAction = !!viewItemId || isEditing || isSearchFocused || isSearching;
     if (hasBackAction) {
       const unregister = registerBackHandler(() => {
         if (isEditing) {
@@ -580,11 +584,17 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
           handleCloseDetailModal();
           return true; // handled
         }
+        if (isSearchFocused || isSearching) {
+          setQuery('');
+          setIsSearchFocused(false);
+          searchInputRef.current?.blur();
+          return true;
+        }
         return false;
       });
       return unregister;
     }
-  }, [registerBackHandler, viewItemId, isEditing, hasUnsavedChanges, items.length]);
+  }, [registerBackHandler, viewItemId, isEditing, hasUnsavedChanges, items.length, isSearchFocused, isSearching]);
 
   const handleConfirmDeleteItem = async (id: string, itemName?: string) => {
     try {
@@ -739,8 +749,8 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
     <div className="page-transition">
       
       {/* 탭 헤더 타이틀 */}
-      <h2 className="h2-title" style={{ fontSize: '20px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-        <Search size={20} color="var(--toss-blue)" />
+      <h2 className="h2-title" style={{ fontSize: '19px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '10px' }}>
+        <Search size={19} color="var(--toss-blue)" />
         <span>검색</span>
       </h2>
 
@@ -749,46 +759,83 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
         style={{ 
           position: 'sticky', 
           top: '-16px', 
-          margin: '-16px -20px 16px -20px', 
-          padding: '12px 20px', 
+          margin: '-10px -20px 12px -20px', 
+          padding: '8px 20px 10px 20px', 
           background: 'var(--bg-app)', 
           zIndex: 20,
           borderBottom: '1px solid var(--border-subtle)',
           boxShadow: '0 2px 8px rgba(0, 0, 0, 0.02)'
         }}
       >
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <input
-            type="text"
-            className="input-text"
-            style={{ paddingLeft: '44px', paddingRight: query ? '40px' : '14px', minHeight: '50px', height: 'auto', fontSize: '15px' }}
-            placeholder="이름, 초성(ㅇㅍ), 태그 검색"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearchSubmit(query)}
-          />
-          <Search size={19} color="var(--text-tertiary)" style={{ position: 'absolute', left: '14px' }} />
-          
-          {query && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: 1, minWidth: 0 }}>
+            <input
+              ref={searchInputRef}
+              type="text"
+              className="input-text"
+              style={{ paddingLeft: '42px', paddingRight: query ? '38px' : '14px', minHeight: '44px', height: '44px', fontSize: '15px' }}
+              placeholder="이름, 초성(ㅇㅍ), 태그 검색"
+              value={query}
+              onFocus={() => setIsSearchFocused(true)}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearchSubmit(query)}
+            />
+            <Search size={18} color="var(--text-tertiary)" style={{ position: 'absolute', left: '14px', pointerEvents: 'none' }} />
+            
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tickWeak');
+                  setQuery('');
+                  setIsSearchFocused(true);
+                  searchInputRef.current?.focus();
+                }}
+                aria-label="검색어 지우기"
+                style={{ position: 'absolute', right: '10px', border: 'none', background: 'none', cursor: 'pointer', display: 'flex', padding: '4px' }}
+              >
+                <X size={17} color="var(--text-tertiary)" />
+              </button>
+            )}
+          </div>
+
+          {(isSearchFocused || isSearching) && (
             <button
-              onClick={() => setQuery('')}
-              style={{ position: 'absolute', right: '14px', border: 'none', background: 'none', cursor: 'pointer', display: 'flex', padding: '4px' }}
+              type="button"
+              onClick={() => {
+                triggerHaptic('tickWeak');
+                setQuery('');
+                setIsSearchFocused(false);
+                searchInputRef.current?.blur();
+              }}
+              style={{
+                border: 'none',
+                background: 'none',
+                color: 'var(--text-secondary)',
+                fontSize: '14px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                padding: '6px 4px',
+                flexShrink: 0,
+                whiteSpace: 'nowrap'
+              }}
             >
-              <X size={18} color="var(--text-tertiary)" />
+              취소
             </button>
           )}
         </div>
       </div>
 
-      {/* 초기 기본 뷰 상단: 가로 스크롤 최근 검색어 칩 & 자주 찾는 태그 */}
-      {!isSearching && (recentSearches.length > 0 || popularTags.length > 0) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', marginBottom: '20px' }}>
+      {/* 검색창 포커스 시에만 표시: 최근 검색어 & 자주 찾는 태그 */}
+      {!isSearching && isSearchFocused && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', paddingTop: '4px' }}>
           {/* 최근 검색어 (가로 스크롤 캡슐 칩) */}
           {recentSearches.length > 0 && (
             <div>
-              <div className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <div className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                 <span style={{ fontSize: '14px', fontWeight: '700' }}>최근 검색어</span>
                 <button
+                  type="button"
                   onClick={() => {
                     triggerHaptic('tickWeak');
                     setRecentSearches([]);
@@ -852,7 +899,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
           {/* 자주 찾는 태그 (#태그 깔끔 칩) */}
           {popularTags.length > 0 && (
             <div>
-              <label className="form-label" style={{ fontSize: '14px', fontWeight: '700', marginBottom: '8px' }}>자주 찾는 태그</label>
+              <label className="form-label" style={{ fontSize: '14px', fontWeight: '700', marginBottom: '10px' }}>자주 찾는 태그</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
                 {popularTags.map(tag => (
                   <button
@@ -883,11 +930,25 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
               </div>
             </div>
           )}
+
+          {recentSearches.length === 0 && popularTags.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '48px 16px', color: 'var(--text-tertiary)', fontSize: '13.5px', lineHeight: 1.5 }}>
+              물건 이름, 초성(예: ㅇㅍ), 태그로<br />빠르게 찾아보세요.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 등록된 물건이 하나도 없을 때 (초기 비포커스 상태) */}
+      {!isSearching && !isSearchFocused && items.length === 0 && (
+        <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-tertiary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+          <Archive size={34} strokeWidth={1.5} />
+          <span style={{ fontSize: '14px' }}>아직 등록된 물건이 없어요.</span>
         </div>
       )}
 
       {/* 물건 목록 (검색 결과 또는 초기 전체 물건 자동 무한 스크롤) */}
-      {(isSearching || items.length > 0) && (
+      {(isSearching || (!isSearchFocused && items.length > 0)) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {/* 결과/전체 개수 + 리스트/2열 사진 보기 전환 */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' }}>
