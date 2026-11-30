@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
+import EditLocationPicker from './EditLocationPicker';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
 import { compressImage } from '../utils/imageCompressor';
 import { recognizeStorageName, isAiVisionConfigured } from '../services/aiVision';
@@ -100,7 +101,8 @@ interface SettingsTabProps {
 export const SettingsTab: React.FC<SettingsTabProps> = ({ 
   subPage, 
   onChangeSubPage, 
-  onNavigateTab
+  onNavigateTab,
+  registerBackHandler
 }) => {
   const { 
     spaces, storages, sections, items,
@@ -110,6 +112,36 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     uploadImage,
     refreshData
   } = useData();
+
+  // [보관위치 관리] 통합 새 보관위치 추가 바텀시트 상태 (등록/수정과 동일한 EditLocationPicker 사용)
+  const [isAddLocationSheetOpen, setIsAddLocationSheetOpen] = useState(false);
+  const [addSheetSpaceId, setAddSheetSpaceId] = useState('');
+  const [addSheetStorageId, setAddSheetStorageId] = useState('');
+  const [addSheetSectionId, setAddSheetSectionId] = useState('');
+  const [addSheetInitialAddingType, setAddSheetInitialAddingType] = useState<'space' | 'storage' | 'section' | null>(null);
+  const [addSheetSessionKey, setAddSheetSessionKey] = useState(0);
+
+  const openAddLocationSheet = (opts?: {
+    spaceId?: string;
+    storageId?: string;
+    initialAddingType?: 'space' | 'storage' | 'section' | null;
+  }) => {
+    triggerHaptic('tickWeak');
+    setAddSheetSpaceId(opts?.spaceId || '');
+    setAddSheetStorageId(opts?.storageId || '');
+    setAddSheetSectionId('');
+    setAddSheetInitialAddingType(opts?.initialAddingType ?? null);
+    setAddSheetSessionKey(prev => prev + 1);
+    setIsAddLocationSheetOpen(true);
+  };
+
+  useEffect(() => {
+    if (!registerBackHandler || !isAddLocationSheetOpen) return;
+    return registerBackHandler(() => {
+      setIsAddLocationSheetOpen(false);
+      return true;
+    });
+  }, [registerBackHandler, isAddLocationSheetOpen]);
 
   const { 
     user, activeGroup, myGroups, 
@@ -2460,10 +2492,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
           {/* Floating/Action Button for location add */}
           <button
-            onClick={() => {
-              sessionStorage.setItem('wii_location_add_redirect', 'manage');
-              onChangeSubPage('add');
-            }}
+            type="button"
+            onClick={() => openAddLocationSheet({ initialAddingType: null })}
             className="btn-primary"
             style={{ marginBottom: '24px', minHeight: '48px', height: 'auto', gap: '6px' }}
           >
@@ -2514,11 +2544,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation(); // 공간 접기/펼치기 트리거 방지
-                            setLocSelectedSpaceId(s.id);
-                            setLocationType('storage');
-                            onChangeSubPage('add');
+                            setExpandedSpaces(prev => ({ ...prev, [s.id]: true }));
+                            openAddLocationSheet({ spaceId: s.id, initialAddingType: 'storage' });
                           }}
                           style={{
                             border: 'none',
@@ -2606,12 +2636,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                   <button
+                                    type="button"
                                     onClick={(e) => {
                                       e.stopPropagation(); // 수납처 접기/펼치기 트리거 방지
-                                      setLocSelectedStorageSpaceId(s.id);
-                                      setLocSelectedStorageId(st.id);
-                                      setLocationType('section');
-                                      onChangeSubPage('add');
+                                      setExpandedSpaces(prev => ({ ...prev, [s.id]: true }));
+                                      setExpandedStorages(prev => ({ ...prev, [st.id]: true }));
+                                      openAddLocationSheet({ spaceId: s.id, storageId: st.id, initialAddingType: 'section' });
                                     }}
                                     style={{
                                       border: 'none',
@@ -2716,6 +2746,52 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               })
             )}
           </div>
+          {/* 통합 새 보관위치 추가 바텀시트 (물건 등록/수정과 동일한 EditLocationPicker 사용) */}
+          <BottomSheet
+            isOpen={isAddLocationSheetOpen}
+            onClose={() => setIsAddLocationSheetOpen(false)}
+            title={
+              addSheetInitialAddingType === 'storage'
+                ? '새 수납처 추가'
+                : addSheetInitialAddingType === 'section'
+                  ? '새 세부위치 추가'
+                  : '새 보관위치 추가'
+            }
+            subtitle="공간 → 수납처 → 세부위치를 단계별로 선택하고 바로 추가할 수 있어요."
+            footer={
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tickWeak');
+                  setIsAddLocationSheetOpen(false);
+                }}
+                className="btn-secondary"
+                style={{ width: '100%', minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
+              >
+                닫기
+              </button>
+            }
+          >
+            <EditLocationPicker
+              key={addSheetSessionKey}
+              spaceId={addSheetSpaceId}
+              storageId={addSheetStorageId}
+              sectionId={addSheetSectionId}
+              onChangeSpaceId={(id) => {
+                setAddSheetSpaceId(id);
+                if (id) setExpandedSpaces(prev => ({ ...prev, [id]: true }));
+              }}
+              onChangeStorageId={(id) => {
+                setAddSheetStorageId(id);
+                if (id) setExpandedStorages(prev => ({ ...prev, [id]: true }));
+              }}
+              onChangeSectionId={setAddSheetSectionId}
+              isExpanded={true}
+              onExpandedChange={() => {}}
+              initialAddingType={addSheetInitialAddingType}
+              alwaysExpanded={true}
+            />
+          </BottomSheet>
         </div>
       )}
 

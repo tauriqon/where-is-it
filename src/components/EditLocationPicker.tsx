@@ -56,6 +56,8 @@ interface EditLocationPickerProps {
   onChangeSectionId: (id: string) => void;
   isExpanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
+  initialAddingType?: 'space' | 'storage' | 'section' | null;
+  alwaysExpanded?: boolean;
 }
 
 export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
@@ -67,11 +69,13 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
   onChangeSectionId,
   isExpanded,
   onExpandedChange,
+  initialAddingType = null,
+  alwaysExpanded = false,
 }) => {
   const { spaces, storages, sections, createSpace, createStorage, createSection, uploadImage } = useData();
 
   const [openDropdown, setOpenDropdown] = useState<'space' | 'storage' | 'section' | null>(null);
-  const [addingType, setAddingType] = useState<'space' | 'storage' | 'section' | null>(null);
+  const [addingType, setAddingType] = useState<'space' | 'storage' | 'section' | null>(initialAddingType);
   const [isCreating, setIsCreating] = useState(false);
 
   // 새 공간 추가 상태
@@ -260,7 +264,9 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
       showToast(`"${newSectionName.trim()}" 세부 위치가 추가되었어요`, 2000, 'success');
       onChangeSectionId(created.id);
       resetAddForms();
-      onExpandedChange(false);
+      if (!alwaysExpanded) {
+        onExpandedChange(false);
+      }
     } catch (err: any) {
       alert(err.message || '세부 위치 추가 실패');
     } finally {
@@ -269,7 +275,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
   };
 
   // 3단계 모두 선택된 상태이고 접힘 상태이면 1줄 요약 카드 표시
-  if (selectedSpace && selectedStorage && selectedSection && !isExpanded) {
+  if (!alwaysExpanded && selectedSpace && selectedStorage && selectedSection && !isExpanded) {
     return (
       <div
         onClick={() => {
@@ -361,7 +367,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
       >
         <div
           onClick={() => {
-            if (!isAddingAny && selectedSpace && selectedStorage && selectedSection) {
+            if (!alwaysExpanded && !isAddingAny && selectedSpace && selectedStorage && selectedSection) {
               triggerHaptic('tickWeak');
               onExpandedChange(false);
             }
@@ -370,11 +376,11 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            cursor: !isAddingAny && selectedSpace && selectedStorage && selectedSection ? 'pointer' : 'default'
+            cursor: !alwaysExpanded && !isAddingAny && selectedSpace && selectedStorage && selectedSection ? 'pointer' : 'default'
           }}
         >
           <span style={{ fontSize: '14.5px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관 위치</span>
-          {!isAddingAny && selectedSpace && selectedStorage && selectedSection && (
+          {!alwaysExpanded && !isAddingAny && selectedSpace && selectedStorage && selectedSection && (
             <button
               type="button"
               aria-label="보관 위치 접기"
@@ -819,7 +825,9 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
                           onChangeSectionId(se.id);
                           setOpenDropdown(null);
                           if (addingType === 'section') resetAddForms();
-                          onExpandedChange(false);
+                          if (!alwaysExpanded) {
+                            onExpandedChange(false);
+                          }
                         }}
                         style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', cursor: 'pointer', fontSize: '14px', background: isSelected ? 'var(--toss-blue-light)' : '#fff', borderBottom: '1px solid var(--border-subtle)' }}
                       >
