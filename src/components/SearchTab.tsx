@@ -69,6 +69,16 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
   // 파일 입력 Ref 선언 ( label 터치 오류 차단용 )
   const editFileInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const listTopRef = useRef<HTMLDivElement>(null);
+
+  const scrollListToTopIfNeeded = () => {
+    const el = listTopRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.top < 100) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   const [query, setQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -754,7 +764,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
         <span>검색</span>
       </h2>
 
-      {/* 상단 고정(Sticky) 검색 입력 필드 */}
+      {/* 상단 고정(Sticky) 검색 입력 필드 + 공간 필터 칩 */}
       <div 
         style={{ 
           position: 'sticky', 
@@ -764,7 +774,10 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
           background: 'var(--bg-app)', 
           zIndex: 20,
           borderBottom: '1px solid var(--border-subtle)',
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.02)'
+          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.02)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -824,6 +837,78 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
             </button>
           )}
         </div>
+
+        {/* 공간별 빠른 필터 칩 (목록 표시 중 & 2개 이상 공간 분포 시 상단 고정) */}
+        {(isSearching || (!isSearchFocused && items.length > 0)) && resultSpaces.length >= 2 && (
+          <div
+            className="no-scrollbar"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              overflowX: 'auto',
+              whiteSpace: 'nowrap',
+              paddingBottom: '1px',
+              WebkitOverflowScrolling: 'touch'
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tickWeak');
+                setSelectedFilterSpaceId(null);
+                scrollListToTopIfNeeded();
+              }}
+              style={{
+                padding: '5px 11px',
+                borderRadius: '16px',
+                border: '1px solid',
+                borderColor: selectedFilterSpaceId === null ? 'var(--toss-blue)' : 'var(--border-medium)',
+                background: selectedFilterSpaceId === null ? 'var(--toss-blue)' : '#fff',
+                color: selectedFilterSpaceId === null ? '#fff' : 'var(--text-secondary)',
+                fontSize: '12.5px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+            >
+              전체 {baseList.length}
+            </button>
+            {resultSpaces.map(sp => {
+              const isActive = selectedFilterSpaceId === sp.id;
+              return (
+                <button
+                  key={sp.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setSelectedFilterSpaceId(prev => (prev === sp.id ? null : sp.id));
+                    scrollListToTopIfNeeded();
+                  }}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '16px',
+                    border: '1px solid',
+                    borderColor: isActive ? 'var(--toss-blue)' : 'var(--border-medium)',
+                    background: isActive ? 'var(--toss-blue-light)' : '#fff',
+                    color: isActive ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                    fontSize: '12.5px',
+                    fontWeight: isActive ? '700' : '600',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <EmojiIcon icon={sp.icon} size={13} />
+                  <span>{sp.name}</span>
+                  <span style={{ opacity: 0.7, fontSize: '11.5px' }}>{sp.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 검색창 포커스 시에만 표시: 최근 검색어 & 자주 찾는 태그 */}
@@ -951,7 +1036,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
       {(isSearching || (!isSearchFocused && items.length > 0)) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {/* 결과/전체 개수 + 리스트/2열 사진 보기 전환 */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' }}>
+          <div ref={listTopRef} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px', scrollMarginTop: '115px' }}>
             <div style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '700' }}>
               {isSearching ? '검색 결과 ' : '전체 물건 '}
               <strong style={{ color: 'var(--toss-blue)' }}>{displayedResults.length}</strong>개
@@ -1028,76 +1113,6 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
               </div>
             )}
           </div>
-
-          {/* 공간별 빠른 필터 칩 (목록이 2개 이상 공간에 분포할 때 표시) */}
-          {resultSpaces.length >= 2 && (
-            <div
-              className="no-scrollbar"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                overflowX: 'auto',
-                whiteSpace: 'nowrap',
-                paddingBottom: '2px',
-                WebkitOverflowScrolling: 'touch'
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tickWeak');
-                  setSelectedFilterSpaceId(null);
-                }}
-                style={{
-                  padding: '5px 11px',
-                  borderRadius: '16px',
-                  border: '1px solid',
-                  borderColor: selectedFilterSpaceId === null ? 'var(--toss-blue)' : 'var(--border-medium)',
-                  background: selectedFilterSpaceId === null ? 'var(--toss-blue)' : '#fff',
-                  color: selectedFilterSpaceId === null ? '#fff' : 'var(--text-secondary)',
-                  fontSize: '12.5px',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  flexShrink: 0
-                }}
-              >
-                전체 {baseList.length}
-              </button>
-              {resultSpaces.map(sp => {
-                const isActive = selectedFilterSpaceId === sp.id;
-                return (
-                  <button
-                    key={sp.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tickWeak');
-                      setSelectedFilterSpaceId(prev => (prev === sp.id ? null : sp.id));
-                    }}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '16px',
-                      border: '1px solid',
-                      borderColor: isActive ? 'var(--toss-blue)' : 'var(--border-medium)',
-                      background: isActive ? 'var(--toss-blue-light)' : '#fff',
-                      color: isActive ? 'var(--toss-blue)' : 'var(--text-secondary)',
-                      fontSize: '12.5px',
-                      fontWeight: isActive ? '700' : '600',
-                      cursor: 'pointer',
-                      flexShrink: 0,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                  >
-                    <EmojiIcon icon={sp.icon} size={13} />
-                    <span>{sp.name}</span>
-                    <span style={{ opacity: 0.7, fontSize: '11.5px' }}>{sp.count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
 
           {displayedResults.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-tertiary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
