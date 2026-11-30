@@ -111,7 +111,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
     if (!wasExpanded && isExpanded) {
       const rafId = requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          expandedBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          expandedBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       });
       return () => cancelAnimationFrame(rafId);
@@ -354,8 +354,8 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
           background: 'var(--bg-subtle)',
           borderRadius: '12px',
           border: '1px solid var(--border-medium)',
-          scrollMarginTop: '12px',
-          scrollMarginBottom: '16px'
+          scrollMarginTop: '14px',
+          scrollMarginBottom: '96px'
         }}
       >
         <div
@@ -432,6 +432,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
                 ref={activeDropdownRef}
                 style={{
                   marginTop: '6px',
+                  scrollMarginBottom: '96px',
                   background: '#fff',
                   border: '1px solid var(--border-medium)',
                   borderRadius: '10px',
@@ -607,6 +608,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
                 ref={activeDropdownRef}
                 style={{
                   marginTop: '6px',
+                  scrollMarginBottom: '96px',
                   background: '#fff',
                   border: '1px solid var(--border-medium)',
                   borderRadius: '10px',
@@ -788,6 +790,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
                 ref={activeDropdownRef}
                 style={{
                   marginTop: '6px',
+                  scrollMarginBottom: '96px',
                   background: '#fff',
                   border: '1px solid var(--border-medium)',
                   borderRadius: '10px',
