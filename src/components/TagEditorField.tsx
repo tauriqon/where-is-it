@@ -162,7 +162,7 @@ export const TagEditorField: React.FC<TagEditorFieldProps> = ({
         <input
           ref={inputRef}
           type="text"
-          placeholder="태그 입력 또는 기존 태그 검색"
+          placeholder="태그 입력 또는 검색"
           enterKeyHint="done"
           value={tagInput}
           onChange={(e) => onChangeTagInput(e.target.value)}
@@ -174,7 +174,7 @@ export const TagEditorField: React.FC<TagEditorFieldProps> = ({
             border: 'none',
             outline: 'none',
             background: 'transparent',
-            fontSize: '14px',
+            fontSize: '13.5px',
             color: 'var(--text-primary)',
             padding: 0,
           }}
