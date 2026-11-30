@@ -1026,7 +1026,9 @@ const AppContent: React.FC = () => {
                             padding: '1px 6px',
                             borderRadius: '6px',
                             background: isCurrent ? 'rgba(49, 130, 246, 0.15)' : '#f1f3f5',
-                            color: isCurrent ? 'var(--toss-blue)' : 'var(--text-secondary)'
+                            color: isCurrent ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0
                           }}>
                             {ownedGroupCount <= 1 || isPrimaryPersonal ? '기본' : '복구'}
                           </span>

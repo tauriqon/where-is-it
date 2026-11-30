@@ -1023,7 +1023,7 @@ export const dbService = {
           };
         });
 
-        // 4. 마스터 복구 키로 복구한 내 소유 보관소가 이미 존재할 때, 새 기기에서 자동 생성된 텅 빈 기본 보관소(물건 0, 공간 0)는 자동 정리
+        // 4. 마스터 복구 키로 복구한 내 소유 보관소가 이미 존재할 때, 새 기기에서 자동 생성된 비활성 기본 보관소에 등록된 물건이 0개라면(기본 시드 공간만 있는 경우 포함) 자동 정리
         const hasRestoredOwnedGroup = resolvedGroups.some(g => g.my_role === 'owner' && g.owner_id !== userId);
         if (hasRestoredOwnedGroup) {
           const savedActiveGroupId = typeof window !== 'undefined' ? localStorage.getItem('wii_active_group_id') : null;
@@ -1032,16 +1032,24 @@ export const dbService = {
           );
           for (const candidate of redundantDefaultCandidates) {
             try {
-              const [{ count: itemCount }, { count: spaceCount }] = await Promise.all([
-                supabase.from('items').select('id', { count: 'exact', head: true }).eq('group_id', candidate.id),
-                supabase.from('spaces').select('id', { count: 'exact', head: true }).eq('group_id', candidate.id)
-              ]);
-              if ((itemCount || 0) === 0 && (spaceCount || 0) === 0) {
+              const { count: itemCount, error: itemCountErr } = await supabase
+                .from('items')
+                .select('id', { count: 'exact', head: true })
+                .eq('group_id', candidate.id);
+              if (!itemCountErr && (itemCount || 0) === 0) {
                 resolvedGroups = resolvedGroups.filter(g => g.id !== candidate.id);
-                // 백그라운드에서 빈 중복 보관소 영구 정리
-                supabase.from('group_members').delete().eq('group_id', candidate.id).then(() =>
-                  supabase.from('groups').delete().eq('id', candidate.id)
-                );
+                // 백그라운드에서 빈 중복 기본 보관소 영구 정리 (외래키 대비 하위 시드 데이터 포함 순차 정리)
+                (async () => {
+                  try {
+                    await supabase.from('sections').delete().eq('group_id', candidate.id);
+                    await supabase.from('storages').delete().eq('group_id', candidate.id);
+                    await supabase.from('spaces').delete().eq('group_id', candidate.id);
+                    await supabase.from('group_members').delete().eq('group_id', candidate.id);
+                    await supabase.from('groups').delete().eq('id', candidate.id);
+                  } catch (delErr) {
+                    console.warn('[Self-Healing] Background delete of redundant group failed:', delErr);
+                  }
+                })();
               }
             } catch (cleanErr) {
               console.warn('[Self-Healing] Empty redundant personal group check failed:', cleanErr);
