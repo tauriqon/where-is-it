@@ -81,10 +81,20 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
     }
   });
 
-  // 검색어 변경 시 공간 필터 초기화
+  const PAGE_SIZE = 20;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
+
+  // 검색어 변경 시 공간 필터 및 표시 개수 초기화
   useEffect(() => {
     setSelectedFilterSpaceId(null);
+    setVisibleCount(PAGE_SIZE);
   }, [query]);
+
+  // 공간 필터 변경 시 표시 개수 초기화
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [selectedFilterSpaceId]);
 
   // 검색어 하이라이트 헬퍼
   const highlightText = (text: string, keyword: string): React.ReactNode => {
@@ -126,10 +136,13 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
     return spaces.find(sp => sp.id === st.space_id) || null;
   };
 
-  // 검색 결과 내 공간별 집계 (2개 이상 공간에 걸쳐 있을 때 필터 칩 제공)
+  const isSearching = query.trim().length > 0;
+  const baseList = isSearching ? results : items;
+
+  // 현재 목록(검색 결과 또는 전체 물건) 내 공간별 집계 (2개 이상 공간에 걸쳐 있을 때 필터 칩 제공)
   const resultSpaces = useMemo(() => {
     const map = new Map<string, { id: string; name: string; icon: string; count: number }>();
-    results.forEach(item => {
+    baseList.forEach(item => {
       const sp = getItemSpace(item.section_id);
       if (!sp) return;
       const existing = map.get(sp.id);
@@ -140,13 +153,38 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
       }
     });
     return Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'));
-  }, [results, sections, storages, spaces]);
+  }, [baseList, sections, storages, spaces]);
 
-  // 공간 필터링이 적용된 최종 검색 결과
+  // 공간 필터링이 적용된 최종 목록
   const displayedResults = useMemo(() => {
-    if (!selectedFilterSpaceId) return results;
-    return results.filter(item => getItemSpace(item.section_id)?.id === selectedFilterSpaceId);
-  }, [results, selectedFilterSpaceId, sections, storages, spaces]);
+    if (!selectedFilterSpaceId) return baseList;
+    return baseList.filter(item => getItemSpace(item.section_id)?.id === selectedFilterSpaceId);
+  }, [baseList, selectedFilterSpaceId, sections, storages, spaces]);
+
+  // 무한 스크롤용 슬라이스 목록 (초기 20개, 스크롤 시 20개씩 추가)
+  const visibleItems = useMemo(() => {
+    return displayedResults.slice(0, visibleCount);
+  }, [displayedResults, visibleCount]);
+
+  const hasMoreItems = visibleCount < displayedResults.length;
+
+  useEffect(() => {
+    if (!hasMoreItems) return;
+    const el = loadMoreSentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount(prev => Math.min(prev + PAGE_SIZE, displayedResults.length));
+        }
+      },
+      { rootMargin: '200px 0px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMoreItems, displayedResults.length]);
   
   // 물건 상세 모달 상태
   const [viewItemId, setViewItemId] = useState<string | null>(null);
@@ -723,13 +761,13 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
           <input
             type="text"
             className="input-text"
-            style={{ paddingLeft: '48px', paddingRight: query ? '40px' : '16px', minHeight: '52px', height: 'auto' }}
-            placeholder="물건명, 초성(예: ㅇㅍ), 태그, 설명 검색"
+            style={{ paddingLeft: '44px', paddingRight: query ? '40px' : '14px', minHeight: '50px', height: 'auto', fontSize: '15px' }}
+            placeholder="이름, 초성(ㅇㅍ), 태그 검색"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSearchSubmit(query)}
           />
-          <Search size={20} color="var(--text-tertiary)" style={{ position: 'absolute', left: '16px' }} />
+          <Search size={19} color="var(--text-tertiary)" style={{ position: 'absolute', left: '14px' }} />
           
           {query && (
             <button
@@ -742,18 +780,125 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
         </div>
       </div>
 
-      {/* 검색 결과 목록 */}
-      {query.trim() ? (
+      {/* 초기 기본 뷰 상단: 가로 스크롤 최근 검색어 칩 & 자주 찾는 태그 */}
+      {!isSearching && (recentSearches.length > 0 || popularTags.length > 0) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', marginBottom: '20px' }}>
+          {/* 최근 검색어 (가로 스크롤 캡슐 칩) */}
+          {recentSearches.length > 0 && (
+            <div>
+              <div className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <span style={{ fontSize: '14px', fontWeight: '700' }}>최근 검색어</span>
+                <button
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setRecentSearches([]);
+                    localStorage.removeItem('wii_recent_searches');
+                  }}
+                  style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer', padding: '2px 4px' }}
+                >
+                  전체 삭제
+                </button>
+              </div>
+              <div
+                className="no-scrollbar"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  overflowX: 'auto',
+                  whiteSpace: 'nowrap',
+                  paddingBottom: '2px',
+                  WebkitOverflowScrolling: 'touch'
+                }}
+              >
+                {recentSearches.map(term => (
+                  <div
+                    key={term}
+                    onClick={() => {
+                      triggerHaptic('tickWeak');
+                      handleSearchSubmit(term);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 10px 6px 12px',
+                      borderRadius: '18px',
+                      background: '#fff',
+                      border: '1px solid var(--border-medium)',
+                      color: 'var(--text-primary)',
+                      fontSize: '13.5px',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Clock size={13} color="var(--text-tertiary)" />
+                    <span>{term}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => handleClearRecentSearch(term, e)}
+                      aria-label={`${term} 삭제`}
+                      style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px', display: 'flex', color: 'var(--text-tertiary)' }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 자주 찾는 태그 (#태그 깔끔 칩) */}
+          {popularTags.length > 0 && (
+            <div>
+              <label className="form-label" style={{ fontSize: '14px', fontWeight: '700', marginBottom: '8px' }}>자주 찾는 태그</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+                {popularTags.map(tag => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tickWeak');
+                      handleSearchSubmit(tag);
+                    }}
+                    style={{
+                      border: '1px solid rgba(49, 130, 246, 0.2)',
+                      background: 'var(--toss-blue-light)',
+                      padding: '6px 12px',
+                      borderRadius: '16px',
+                      fontSize: '13px',
+                      fontWeight: '600',
+                      color: 'var(--toss-blue)',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '2px',
+                      transition: 'opacity var(--transition-fast)'
+                    }}
+                  >
+                    <span>#{tag}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 물건 목록 (검색 결과 또는 초기 전체 물건 자동 무한 스크롤) */}
+      {(isSearching || items.length > 0) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {/* 결과 개수 + 리스트/2열 사진 보기 전환 */}
+          {/* 결과/전체 개수 + 리스트/2열 사진 보기 전환 */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' }}>
-            <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)', fontWeight: '600' }}>
-              검색 결과 <strong style={{ color: 'var(--toss-blue)' }}>{displayedResults.length}</strong>개
+            <div style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '700' }}>
+              {isSearching ? '검색 결과 ' : '전체 물건 '}
+              <strong style={{ color: 'var(--toss-blue)' }}>{displayedResults.length}</strong>개
               {selectedFilterSpaceId && (
-                <span style={{ color: 'var(--text-tertiary)', fontWeight: '500' }}> / 전체 {results.length}</span>
+                <span style={{ color: 'var(--text-tertiary)', fontWeight: '500', fontSize: '13px' }}> / 전체 {baseList.length}</span>
               )}
             </div>
-            {results.length >= 2 && (
+            {baseList.length >= 2 && (
               <div
                 style={{
                   display: 'inline-flex',
@@ -823,7 +968,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
             )}
           </div>
 
-          {/* 공간별 빠른 필터 칩 (검색 결과가 2개 이상 공간에 분포할 때 표시) */}
+          {/* 공간별 빠른 필터 칩 (목록이 2개 이상 공간에 분포할 때 표시) */}
           {resultSpaces.length >= 2 && (
             <div
               className="no-scrollbar"
@@ -856,7 +1001,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
                   flexShrink: 0
                 }}
               >
-                전체 {results.length}
+                전체 {baseList.length}
               </button>
               {resultSpaces.map(sp => {
                 const isActive = selectedFilterSpaceId === sp.id;
@@ -901,7 +1046,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
           ) : searchViewMode === 'grid' ? (
             /* 2열 사진 보기 (Grid View) */
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
-              {displayedResults.map(item => (
+              {visibleItems.map(item => (
                 <div
                   key={item.id}
                   className="toss-card toss-card-interactive"
@@ -914,14 +1059,14 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
                     minWidth: 0
                   }}
                   onClick={() => {
-                    handleSearchSubmit(query);
+                    if (isSearching) handleSearchSubmit(query);
                     setViewItemId(item.id);
                     setIsDetailOpen(true);
                   }}
                 >
                   <div style={{ position: 'relative', width: '100%', height: '112px', borderRadius: '8px', overflow: 'hidden', background: '#f8f9fa', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {item.image_url ? (
-                      <img src={item.image_url} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                      <img src={item.image_url} alt={item.name} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                     ) : (
                       <div style={{ width: '100%', height: '100%', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '34px' }}>
                         📦
@@ -940,7 +1085,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
                   </div>
                   <div style={{ minWidth: 0, padding: '0 2px' }}>
                     <h4 style={{ fontSize: '14px', fontWeight: '600', margin: 0, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', color: 'var(--text-primary)' }}>
-                      {highlightText(item.name, query)}
+                      {isSearching ? highlightText(item.name, query) : item.name}
                     </h4>
                     <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', margin: '3px 0 0 0' }}>
                       {getItemPath(item.section_id)}
@@ -971,20 +1116,20 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
           ) : (
             /* 컴팩트 리스트 보기 (위치 탐색과 통일 + 검색어 하이라이트) */
             <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-              {displayedResults.map(item => (
+              {visibleItems.map(item => (
                 <div
                   key={item.id}
                   className="toss-card toss-card-interactive"
                   style={{ margin: 0, padding: '9px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}
                   onClick={() => {
-                    handleSearchSubmit(query);
+                    if (isSearching) handleSearchSubmit(query);
                     setViewItemId(item.id);
                     setIsDetailOpen(true);
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
                     {item.image_url ? (
-                      <img src={item.image_url} alt={item.name} style={{ width: '44px', height: '44px', borderRadius: '8px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
+                      <img src={item.image_url} alt={item.name} loading="lazy" decoding="async" style={{ width: '44px', height: '44px', borderRadius: '8px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }} />
                     ) : (
                       <div style={{ width: '44px', height: '44px', borderRadius: '8px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', flexShrink: 0 }}>
                         📦
@@ -993,7 +1138,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
                         <h4 style={{ fontSize: '15.5px', fontWeight: '600', margin: 0, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                          {highlightText(item.name, query)}
+                          {isSearching ? highlightText(item.name, query) : item.name}
                         </h4>
                         {item.is_private && (
                           <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', border: '1px solid rgba(49, 130, 246, 0.2)', padding: '1px 5px', borderRadius: '4px' }}>
@@ -1035,7 +1180,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
                           whiteSpace: 'nowrap',
                           margin: '2px 0 0 0'
                         }}>
-                          {highlightText(item.description, query)}
+                          {isSearching ? highlightText(item.description, query) : item.description}
                         </p>
                       )}
                       <p style={{ fontSize: '12.5px', color: 'var(--text-tertiary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', margin: '2px 0 0 0' }}>
@@ -1049,108 +1194,19 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
             </div>
           )}
 
-        </div>
-      ) : (
-        /* 초기 기본 뷰: 가로 스크롤 최근 검색어 칩 & 자주 찾는 태그 */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
-          {/* 최근 검색어 (가로 스크롤 캡슐 칩) */}
-          {recentSearches.length > 0 && (
-            <div>
-              <div className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <span style={{ fontSize: '14px', fontWeight: '700' }}>최근 검색어</span>
-                <button
-                  onClick={() => {
-                    triggerHaptic('tickWeak');
-                    setRecentSearches([]);
-                    localStorage.removeItem('wii_recent_searches');
-                  }}
-                  style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer', padding: '2px 4px' }}
-                >
-                  전체 삭제
-                </button>
-              </div>
-              <div
-                className="no-scrollbar"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  overflowX: 'auto',
-                  whiteSpace: 'nowrap',
-                  paddingBottom: '2px',
-                  WebkitOverflowScrolling: 'touch'
-                }}
-              >
-                {recentSearches.map(term => (
-                  <div
-                    key={term}
-                    onClick={() => {
-                      triggerHaptic('tickWeak');
-                      handleSearchSubmit(term);
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '6px 10px 6px 12px',
-                      borderRadius: '18px',
-                      background: '#fff',
-                      border: '1px solid var(--border-medium)',
-                      color: 'var(--text-primary)',
-                      fontSize: '13.5px',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      flexShrink: 0
-                    }}
-                  >
-                    <Clock size={13} color="var(--text-tertiary)" />
-                    <span>{term}</span>
-                    <button
-                      type="button"
-                      onClick={(e) => handleClearRecentSearch(term, e)}
-                      aria-label={`${term} 삭제`}
-                      style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '2px', display: 'flex', color: 'var(--text-tertiary)' }}
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 자주 찾는 태그 (#태그 깔끔 칩) */}
-          {popularTags.length > 0 && (
-            <div>
-              <label className="form-label" style={{ fontSize: '14px', fontWeight: '700', marginBottom: '10px' }}>자주 찾는 태그</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-                {popularTags.map(tag => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tickWeak');
-                      handleSearchSubmit(tag);
-                    }}
-                    style={{
-                      border: '1px solid rgba(49, 130, 246, 0.2)',
-                      background: 'var(--toss-blue-light)',
-                      padding: '6px 12px',
-                      borderRadius: '16px',
-                      fontSize: '13px',
-                      fontWeight: '600',
-                      color: 'var(--toss-blue)',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '2px',
-                      transition: 'opacity var(--transition-fast)'
-                    }}
-                  >
-                    <span>#{tag}</span>
-                  </button>
-                ))}
-              </div>
+          {/* 자동 무한 스크롤 감지 영역 */}
+          {hasMoreItems && (
+            <div
+              ref={loadMoreSentinelRef}
+              style={{
+                padding: '14px 0 6px 0',
+                textAlign: 'center',
+                fontSize: '12px',
+                color: 'var(--text-tertiary)',
+                fontWeight: '500'
+              }}
+            >
+              스크롤하여 더 보기 ({visibleItems.length} / {displayedResults.length})
             </div>
           )}
         </div>
