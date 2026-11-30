@@ -114,10 +114,17 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
   }, [openDropdown]);
 
   const selectedSpace = spaces.find(s => s.id === spaceId);
-  const selectedStorage = storages.find(st => st.id === storageId);
-  const selectedSection = sections.find(se => se.id === sectionId);
-  const availableStorages = storages.filter(st => st.space_id === spaceId);
+  const sameNameSpaceIds = selectedSpace
+    ? spaces
+        .filter(s => (s.name || '').trim().toLowerCase() === (selectedSpace.name || '').trim().toLowerCase())
+        .map(s => s.id)
+    : spaceId
+      ? [spaceId]
+      : [];
+  const availableStorages = storages.filter(st => sameNameSpaceIds.includes(st.space_id));
+  const selectedStorage = availableStorages.find(st => st.id === storageId);
   const availableSections = sections.filter(se => se.storage_id === storageId);
+  const selectedSection = availableSections.find(se => se.id === sectionId);
 
   const resetAddForms = () => {
     setAddingType(null);
@@ -322,7 +329,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px', background: 'var(--bg-subtle)', borderRadius: '12px', border: '1px solid var(--border-medium)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: '14.5px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관할 위치 수정</span>
+          <span style={{ fontSize: '14.5px', fontWeight: 'bold', color: 'var(--text-primary)' }}>📍 보관 위치</span>
           {selectedSpace && selectedStorage && selectedSection && (
             <button
               type="button"
