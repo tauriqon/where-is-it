@@ -179,9 +179,6 @@ export const ExpirationDateField: React.FC<ExpirationDateFieldProps> = ({
                 {expirationDate || '날짜를 선택해 주세요'}
               </span>
             </div>
-            <span style={{ fontSize: '12px', color: 'var(--toss-blue)', fontWeight: '600', flexShrink: 0 }}>
-              선택
-            </span>
             <input
               ref={dateInputRef}
               type="date"
@@ -202,7 +199,7 @@ export const ExpirationDateField: React.FC<ExpirationDateFieldProps> = ({
             />
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '4px', width: '100%' }}>
             {QUICK_PERIODS.map((period) => {
               const targetDate = computeOffsetDate(period);
               const isSelected = expirationDate === targetDate;
@@ -215,15 +212,18 @@ export const ExpirationDateField: React.FC<ExpirationDateFieldProps> = ({
                     onChangeExpirationDate(targetDate);
                   }}
                   style={{
-                    padding: '5px 10px',
-                    borderRadius: '16px',
+                    padding: '6px 2px',
+                    borderRadius: '14px',
                     border: '1px solid',
                     borderColor: isSelected ? 'var(--toss-blue)' : 'var(--border-medium)',
                     background: isSelected ? 'var(--toss-blue-light)' : '#fff',
                     color: isSelected ? 'var(--toss-blue)' : 'var(--text-secondary)',
-                    fontSize: '12px',
+                    fontSize: '11.5px',
                     fontWeight: isSelected ? '700' : '600',
                     cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'center',
+                    minWidth: 0,
                   }}
                 >
                   {period.label}

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
 
@@ -27,6 +27,18 @@ export const TagEditorField: React.FC<TagEditorFieldProps> = ({
 }) => {
   const [isExistingOpen, setIsExistingOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const existingListRef = useRef<HTMLDivElement>(null);
+
+  // 기존 태그 선택 드롭다운을 열 때 하단 고정 버튼 위로 자동 스크롤
+  useEffect(() => {
+    if (!isExistingOpen) return;
+    const rafId = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        existingListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [isExistingOpen]);
 
   const commitInput = () => {
     const clean = tagInput.replace(/^#/, '').trim();
@@ -134,60 +146,66 @@ export const TagEditorField: React.FC<TagEditorFieldProps> = ({
         </div>
       )}
 
-      {/* 1줄 입력창 + 추가 버튼 */}
-      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-        <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-          <input
-            ref={inputRef}
-            type="text"
-            className="input-text"
-            placeholder="태그 입력 또는 기존 태그 검색"
-            enterKeyHint="done"
-            value={tagInput}
-            onChange={(e) => onChangeTagInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            style={{
-              width: '100%',
-              minHeight: '40px',
-              height: '40px',
-              paddingLeft: '12px',
-              paddingRight: tagInput ? '34px' : '12px',
-              fontSize: '14px',
-              background: '#fff',
-              boxSizing: 'border-box',
+      {/* 1줄 통합 입력 그룹 박스 (입력창 + 지우기 + 추가 버튼) */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '6px',
+          padding: '4px 4px 4px 12px',
+          background: '#fff',
+          border: '1px solid var(--border-medium)',
+          borderRadius: '10px',
+          boxSizing: 'border-box',
+        }}
+      >
+        <input
+          ref={inputRef}
+          type="text"
+          placeholder="태그 입력 또는 기존 태그 검색"
+          enterKeyHint="done"
+          value={tagInput}
+          onChange={(e) => onChangeTagInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: '32px',
+            border: 'none',
+            outline: 'none',
+            background: 'transparent',
+            fontSize: '14px',
+            color: 'var(--text-primary)',
+            padding: 0,
+          }}
+        />
+        {tagInput && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('tickWeak');
+              onChangeTagInput('');
+              inputRef.current?.focus();
             }}
-          />
-          {tagInput && (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('tickWeak');
-                onChangeTagInput('');
-                inputRef.current?.focus();
-              }}
-              aria-label="입력 지우기"
-              style={{
-                position: 'absolute',
-                right: '9px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'var(--text-tertiary)',
-                border: 'none',
-                borderRadius: '50%',
-                width: '18px',
-                height: '18px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                padding: 0,
-                color: '#fff',
-              }}
-            >
-              <X size={11} strokeWidth={2.8} />
-            </button>
-          )}
-        </div>
+            aria-label="입력 지우기"
+            style={{
+              background: 'var(--text-tertiary)',
+              border: 'none',
+              borderRadius: '50%',
+              width: '18px',
+              height: '18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              padding: 0,
+              color: '#fff',
+              flexShrink: 0,
+            }}
+          >
+            <X size={11} strokeWidth={2.8} />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -195,19 +213,19 @@ export const TagEditorField: React.FC<TagEditorFieldProps> = ({
             commitInput();
           }}
           disabled={!tagInput.replace(/^#/, '').trim()}
-          className="btn-secondary"
           style={{
-            width: 'auto',
-            minWidth: '58px',
-            minHeight: '40px',
-            height: '40px',
+            border: 'none',
+            background: tagInput.replace(/^#/, '').trim() ? 'var(--toss-blue)' : 'var(--bg-subtle)',
+            color: tagInput.replace(/^#/, '').trim() ? '#fff' : 'var(--text-tertiary)',
+            minWidth: '52px',
+            height: '32px',
             padding: '0 12px',
-            flexShrink: 0,
+            borderRadius: '7px',
             fontWeight: '700',
-            fontSize: '13.5px',
-            borderRadius: 'var(--radius-xs)',
-            margin: 0,
-            opacity: !tagInput.replace(/^#/, '').trim() ? 0.45 : 1,
+            fontSize: '13px',
+            cursor: tagInput.replace(/^#/, '').trim() ? 'pointer' : 'default',
+            flexShrink: 0,
+            transition: 'all 0.15s ease',
           }}
         >
           추가
@@ -293,6 +311,7 @@ export const TagEditorField: React.FC<TagEditorFieldProps> = ({
 
               {isExistingOpen && (
                 <div
+                  ref={existingListRef}
                   style={{
                     display: 'flex',
                     flexWrap: 'wrap',
