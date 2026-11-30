@@ -90,7 +90,7 @@ export const ExpirationDateField: React.FC<ExpirationDateFieldProps> = ({
           </span>
           {!hasExpiration && (
             <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-              알림을 받으려면 켜주세요
+              만료 임박 시 홈 화면에 표시돼요
             </span>
           )}
         </div>
