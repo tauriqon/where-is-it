@@ -552,13 +552,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveGroupMembers(prev => 
         prev.map(m => m.user_id === user.id ? { ...m, user_name: cleanName } : m)
       );
-      if (activeGroup.owner_id === user.id) {
+      const amCurrentOwner =
+        activeGroup.owner_id === user.id ||
+        activeGroup.my_role === 'owner' ||
+        activeGroupMembers.some(m => m.user_id === user.id && m.role === 'owner');
+      if (amCurrentOwner) {
         setActiveGroup(prev => (prev ? { ...prev, owner_name: cleanName } : prev));
       }
       await dbService.groups.updateMemberName(activeGroup.id, user.id, cleanName);
       await refreshActiveGroupMembers(activeGroup.id);
       const groups = await dbService.groups.getMyGroups();
       setMyGroups(groups);
+      const refreshedActive = groups.find(g => g.id === activeGroup.id);
+      if (refreshedActive) {
+        setActiveGroup(refreshedActive);
+      }
     } catch (error: any) {
       console.error('Failed to update nickname:', error);
       setAuthError(error.message || String(error));

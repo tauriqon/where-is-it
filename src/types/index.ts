@@ -68,6 +68,7 @@ export interface Group {
   owner_id: string;
   created_at: string;
   owner_name?: string | null;
+  my_role?: string;
 }
 
 export interface GroupMember {

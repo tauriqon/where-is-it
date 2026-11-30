@@ -991,7 +991,11 @@ export const dbService = {
           .in('group_id', groupIds);
 
         const ownerNameMap: Record<string, string> = {};
+        const myRoleMap: Record<string, string> = {};
         (ownerMembers || []).forEach((om: any) => {
+          if (om.user_id === userId && om.role) {
+            myRoleMap[om.group_id] = om.role;
+          }
           if (om.user_name) {
             if (om.role === 'owner' || ownerIds.includes(om.user_id)) {
               if (om.user_name !== '소유자' || !ownerNameMap[`${om.group_id}_${om.user_id}`]) {
@@ -1005,10 +1009,19 @@ export const dbService = {
           }
         });
 
-        return rawGroups.map((g) => ({
-          ...g,
-          owner_name: ownerNameMap[`${g.id}_${g.owner_id}`] || ownerNameMap[g.id] || ownerNameMap[g.owner_id] || null
-        }));
+        return rawGroups.map((g) => {
+          const myRole = g.owner_id === userId ? 'owner' : (myRoleMap[g.id] || 'member');
+          const myOwnName = ownerNameMap[`${g.id}_${userId}`];
+          const resolvedOwnerName =
+            myRole === 'owner' && myOwnName && myOwnName !== '소유자'
+              ? myOwnName
+              : ownerNameMap[`${g.id}_${g.owner_id}`] || ownerNameMap[g.id] || ownerNameMap[g.owner_id] || null;
+          return {
+            ...g,
+            my_role: myRole,
+            owner_name: resolvedOwnerName
+          };
+        });
       } else {
         const user = getLocal<UserSession | null>(STORAGE_KEYS.USER, { id: 'mock-user', is_anonymous: true });
         const mockMembers = getLocal<GroupMember[]>('wii_mock_group_members', []);
