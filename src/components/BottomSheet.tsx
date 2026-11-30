@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -27,10 +27,22 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 }) => {
   const bodyRef = useRef<HTMLDivElement>(null);
   const wasOpenRef = useRef(false);
+  const dragStartRef = useRef<{ y: number; time: number } | null>(null);
+  const dragMovedRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const [dragY, setDragY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
+      setDragY(0);
+      setIsDragging(false);
+      setIsClosing(false);
+      dragStartRef.current = null;
+      dragMovedRef.current = false;
       // 바텀시트가 새로 열릴 때(false -> true) 1회만 스크롤 최상단으로 초기화
       if (!wasOpenRef.current && bodyRef.current) {
         bodyRef.current.scrollTop = 0;
@@ -39,27 +51,127 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     } else {
       document.body.style.overflow = '';
       wasOpenRef.current = false;
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
     }
     return () => {
       document.body.style.overflow = '';
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
     };
   }, [isOpen]);
+
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isClosing) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+
+    dragStartRef.current = { y: e.clientY, time: performance.now() };
+    dragMovedRef.current = false;
+    setIsDragging(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging || !dragStartRef.current || isClosing) return;
+    const deltaY = e.clientY - dragStartRef.current.y;
+    if (Math.abs(deltaY) > 4) {
+      dragMovedRef.current = true;
+    }
+    setDragY(Math.max(0, deltaY));
+  };
+
+  const handleHeaderPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging || !dragStartRef.current) return;
+    const elapsed = Math.max(1, performance.now() - dragStartRef.current.time);
+    const deltaY = Math.max(0, e.clientY - dragStartRef.current.y);
+    const velocityY = deltaY / elapsed; // px/ms
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+
+    dragStartRef.current = null;
+    setIsDragging(false);
+
+    // 90px 이상 드래그하거나, 아래로 빠르게 던지는 플릭 제스처 시 닫기
+    if (deltaY >= 90 || (velocityY >= 0.45 && deltaY >= 24)) {
+      setIsClosing(true);
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        onClose();
+      }, 180);
+    } else {
+      setDragY(0);
+    }
+  };
 
   if (!isOpen) return null;
 
   // Stacking Context 탈출을 위해 모바일 폰 래퍼(.app-wrapper) 하단에 포털로 강제 주입
   const targetContainer = document.querySelector('.app-wrapper') || document.body;
 
+  const backdropOpacity = isClosing
+    ? 0
+    : dragY > 0
+      ? Math.max(0.15, 1 - dragY / 380)
+      : undefined;
+
+  const sheetTransformStyle: React.CSSProperties = isClosing
+    ? {
+        transform: 'translateY(100%)',
+        transition: 'transform 180ms ease-out',
+      }
+    : isDragging
+      ? {
+          transform: `translateY(${dragY}px)`,
+          transition: 'none',
+        }
+      : dragY > 0
+        ? {
+            transform: `translateY(${dragY}px)`,
+            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }
+        : {};
+
   return createPortal(
-    <div className="bottom-sheet-backdrop" onClick={onClose}>
+    <div
+      className="bottom-sheet-backdrop"
+      style={backdropOpacity !== undefined ? { opacity: backdropOpacity, transition: isDragging ? 'none' : 'opacity 180ms ease-out' } : undefined}
+      onClick={onClose}
+    >
       <div 
         className={`bottom-sheet ${autoHeight ? 'bottom-sheet--auto-height' : ''} ${className}`.trim()} 
-        style={style}
+        style={{ ...style, ...sheetTransformStyle }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 고정 상단 헤더 영역 (스크롤되지 않음) */}
-        <div className="bottom-sheet-header">
-          <div className="bottom-sheet-drag-handle" onClick={onClose} />
+        {/* 고정 상단 헤더 영역 (스크롤되지 않음, 아래로 당기거나 던져서 닫기 지원) */}
+        <div
+          className="bottom-sheet-header"
+          style={{ touchAction: 'none', userSelect: 'none' }}
+          onPointerDown={handleHeaderPointerDown}
+          onPointerMove={handleHeaderPointerMove}
+          onPointerUp={handleHeaderPointerEnd}
+          onPointerCancel={handleHeaderPointerEnd}
+        >
+          <div
+            className="bottom-sheet-drag-handle"
+            onClick={() => {
+              if (dragMovedRef.current) {
+                dragMovedRef.current = false;
+                return;
+              }
+              onClose();
+            }}
+          />
           {title && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
