@@ -101,6 +101,22 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
   // 사진 선택 바텀시트 타겟
   const [imagePickerTarget, setImagePickerTarget] = useState<'storage' | 'section' | null>(null);
   const activeDropdownRef = useRef<HTMLDivElement>(null);
+  const expandedBoxRef = useRef<HTMLDivElement>(null);
+  const prevExpandedRef = useRef(isExpanded);
+
+  // ⌄ 눌러서 위치 선택기 펼칠 때 3단계 전체가 화면 안에 보이도록 자동 스크롤
+  useEffect(() => {
+    const wasExpanded = prevExpandedRef.current;
+    prevExpandedRef.current = isExpanded;
+    if (!wasExpanded && isExpanded) {
+      const rafId = requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          expandedBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      });
+      return () => cancelAnimationFrame(rafId);
+    }
+  }, [isExpanded]);
 
   // 드롭다운 오픈 시 고정 푸터 위로 목록 전체가 보이도록 자동 스크롤
   useEffect(() => {
@@ -328,7 +344,20 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
 
   return (
     <>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px', background: 'var(--bg-subtle)', borderRadius: '12px', border: '1px solid var(--border-medium)' }}>
+      <div
+        ref={expandedBoxRef}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+          padding: '14px',
+          background: 'var(--bg-subtle)',
+          borderRadius: '12px',
+          border: '1px solid var(--border-medium)',
+          scrollMarginTop: '12px',
+          scrollMarginBottom: '16px'
+        }}
+      >
         <div
           onClick={() => {
             if (selectedSpace && selectedStorage && selectedSection) {
