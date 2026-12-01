@@ -166,6 +166,12 @@ export const AddTab: React.FC<AddTabProps> = ({
   useEffect(() => {
     tagsRef.current = tags;
   }, [tags]);
+
+  // 현재 이름이 AI 자동 입력 값인지 여부 (사진 변경 시 재인식 판단용)
+  const aiAutoFilledRef = useRef(aiAutoFilled);
+  useEffect(() => {
+    aiAutoFilledRef.current = aiAutoFilled;
+  }, [aiAutoFilled]);
   
   // 이미지 업로드 상태
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -220,9 +226,10 @@ export const AddTab: React.FC<AddTabProps> = ({
       setImagePreview(objectUrl);
     }
 
-    // [AI 물건 이름 & 태그 자동 인식] 이름이 비어있거나 태그가 비어있는 경우 동시 분석 실행
-    const shouldDetectName = !nameRef.current.trim();
-    const shouldDetectTags = tagsRef.current.length === 0;
+    // [AI 물건 이름 & 태그 자동 인식] 비어 있거나, 이전에 AI가 채운 상태에서 사진을 바꾼 경우 재분석
+    const isReplacingAiFilled = aiAutoFilledRef.current;
+    const shouldDetectName = !nameRef.current.trim() || isReplacingAiFilled;
+    const shouldDetectTags = tagsRef.current.length === 0 || isReplacingAiFilled;
 
     if ((shouldDetectName || shouldDetectTags) && isAiVisionConfigured()) {
       setAiAnalysisMeta(null);
@@ -240,19 +247,24 @@ export const AddTab: React.FC<AddTabProps> = ({
           let appliedName = false;
           let addedTagsCount = 0;
 
-          // 1) 물건 이름 자동 반영 (사용자가 아직 입력하지 않은 경우에만)
-          if (result.name && !nameRef.current.trim()) {
+          // 1) 물건 이름 자동 반영 (비어 있거나, AI가 채웠던 이름을 새 사진으로 교체할 때)
+          if (result.name && (!nameRef.current.trim() || aiAutoFilledRef.current)) {
             setName(result.name);
             appliedName = true;
           }
 
-          // 2) 스마트 추천 태그 자동 반영 (중복 제거 후 병합)
+          // 2) 스마트 추천 태그 자동 반영 (새 사진 교체 시 기존 AI 태그도 새 사진 기준으로 교체)
           if (result.tags && result.tags.length > 0) {
-            const currentTagsSet = new Set(tagsRef.current);
-            const newTagsToAdd = result.tags.filter(t => !currentTagsSet.has(t));
-            if (newTagsToAdd.length > 0) {
-              addedTagsCount = newTagsToAdd.length;
-              setTags(prev => Array.from(new Set([...prev, ...newTagsToAdd])));
+            if (isReplacingAiFilled) {
+              addedTagsCount = result.tags.length;
+              setTags(result.tags);
+            } else {
+              const currentTagsSet = new Set(tagsRef.current);
+              const newTagsToAdd = result.tags.filter(t => !currentTagsSet.has(t));
+              if (newTagsToAdd.length > 0) {
+                addedTagsCount = newTagsToAdd.length;
+                setTags(prev => Array.from(new Set([...prev, ...newTagsToAdd])));
+              }
             }
           }
 
@@ -959,7 +971,7 @@ export const AddTab: React.FC<AddTabProps> = ({
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
-                if (!e.target.value.trim()) setAiAutoFilled(false);
+                setAiAutoFilled(false);
               }}
               style={{ paddingRight: (name || isAnalyzingImage) ? '40px' : '14px' }}
               required
