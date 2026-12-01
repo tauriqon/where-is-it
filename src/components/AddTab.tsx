@@ -104,6 +104,7 @@ export const AddTab: React.FC<AddTabProps> = ({
   const [isTagsExpanded, setIsTagsExpanded] = useState(false);
   const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
   const [aiAnalysisMeta, setAiAnalysisMeta] = useState<{ model: string | null; elapsedMs: number } | null>(null);
+  const [aiAutoFilled, setAiAutoFilled] = useState(false);
 
   // 마지막 사용 위치 로컬스토리지 헬퍼
   const getLastUsedLocation = () => {
@@ -255,13 +256,24 @@ export const AddTab: React.FC<AddTabProps> = ({
             }
           }
 
-          // 3) 햅틱 피드백 (완료 토스트 제거, 사진 하단 상태 바로 간결하게 안내)
+          // 3) 햅틱 및 상태 피드백
           if (appliedName || addedTagsCount > 0) {
+            setAiAutoFilled(appliedName);
             triggerHaptic('success');
+          } else if (shouldDetectName) {
+            setAiAutoFilled(false);
+            showToast('사진에서 물건 이름을 찾지 못했어요. 직접 입력해 주세요.', 2500, 'info');
           }
+        } else if (shouldDetectName) {
+          setAiAutoFilled(false);
+          showToast('사진 분석이 지연되어 이름을 직접 입력해 주세요.', 2500, 'info');
         }
       } catch (err) {
         console.warn('AI recognition failed:', err);
+        if (shouldDetectName) {
+          setAiAutoFilled(false);
+          showToast('사진에서 물건 이름을 읽지 못했어요. 직접 입력해 주세요.', 2500, 'info');
+        }
       } finally {
         setIsAnalyzingImage(false);
       }
@@ -286,6 +298,33 @@ export const AddTab: React.FC<AddTabProps> = ({
       expirationDate
     );
   };
+
+  // 첫 등록 사용자(직전 위치 기록 없음)도 일일이 선택하지 않도록 기본 첫 위치 자동 지정
+  useEffect(() => {
+    if (selectedSpaceId) return;
+    if (spaces.length === 0) return;
+    const validSec = sections.find(se => {
+      const st = storages.find(s => s.id === se.storage_id);
+      return st && spaces.some(sp => sp.id === st.space_id);
+    });
+    if (validSec) {
+      const st = storages.find(s => s.id === validSec.storage_id)!;
+      setSelectedSpaceId(st.space_id);
+      setSelectedStorageId(st.id);
+      setSelectedSectionId(validSec.id);
+      return;
+    }
+    const firstSpace = spaces[0];
+    if (firstSpace) {
+      setSelectedSpaceId(firstSpace.id);
+      const firstStorage = storages.find(st => st.space_id === firstSpace.id);
+      if (firstStorage) {
+        setSelectedStorageId(firstStorage.id);
+        const firstSection = sections.find(se => se.storage_id === firstStorage.id);
+        if (firstSection) setSelectedSectionId(firstSection.id);
+      }
+    }
+  }, [spaces, storages, sections, selectedSpaceId]);
 
   // 동일 이름 공간 중복 방어 렌더링
   const displaySpaces = useMemo(() => {
@@ -818,7 +857,97 @@ export const AddTab: React.FC<AddTabProps> = ({
       >
         <form id="add-item-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         
-        {/* 물건 이름 */}
+        {/* 1. 스마트폰 카메라 연동 및 이미지 업로드 (사진 먼저 올려 AI 자동 입력 유도) */}
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          {imagePreview ? (
+            <div style={{ position: 'relative', width: '100%', height: '164px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', background: '#f8f9fa', border: isAnalyzingImage ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)' }}>
+              <img 
+                src={imagePreview} 
+                alt="preview" 
+                onClick={() => setIsImagePickerOpen(true)}
+                title="탭하여 사진 변경"
+                style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#f8f9fa', cursor: 'pointer' }} 
+              />
+              {isAnalyzingImage && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: '50%',
+                    bottom: '10px',
+                    transform: 'translateX(-50%)',
+                    background: 'rgba(17, 24, 39, 0.78)',
+                    color: '#fff',
+                    fontSize: '12px',
+                    fontWeight: '600',
+                    padding: '5px 12px',
+                    borderRadius: '16px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  <Loader2 size={13} className="animate-spin" />
+                  <span>AI가 물건 이름과 태그를 채우는 중...</span>
+                </div>
+              )}
+              <button 
+                type="button" 
+                onClick={() => {
+                  setImageFile(null);
+                  setImagePreview(null);
+                  setAiAutoFilled(false);
+                }}
+                style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <X size={16} color="#fff" />
+              </button>
+            </div>
+          ) : (
+            <div 
+              onClick={() => setIsImagePickerOpen(true)}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '104px', height: 'auto', border: '2px dashed rgba(49, 130, 246, 0.35)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', gap: '6px', background: 'rgba(49, 130, 246, 0.04)', padding: '14px 12px' }}
+            >
+              <Camera size={24} color="var(--toss-blue)" />
+              <span style={{ fontSize: '14px', color: 'var(--text-primary)', fontWeight: '700' }}>
+                물건 사진 올리기 (촬영 / 앨범)
+              </span>
+              <span style={{ fontSize: '12px', color: 'var(--toss-blue)', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <Sparkles size={12} /> 사진을 올리면 AI가 물건 이름과 태그를 자동으로 채워드려요
+              </span>
+            </div>
+          )}
+          {imagePreview && !isAnalyzingImage && (
+            <div
+              onClick={() => setIsImagePickerOpen(true)}
+              style={{
+                marginTop: '6px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+                fontSize: '12px',
+                color: aiAutoFilled ? 'var(--toss-blue)' : 'var(--text-tertiary)',
+                fontWeight: aiAutoFilled ? '600' : '400',
+                cursor: 'pointer'
+              }}
+            >
+              {aiAutoFilled ? (
+                <>
+                  <Sparkles size={12} color="var(--toss-blue)" />
+                  <span>AI가 채운 값을 확인하고 틀린 부분만 수정해 주세요</span>
+                </>
+              ) : (
+                <>
+                  <Camera size={12} color="var(--text-tertiary)" />
+                  <span>사진을 터치하면 다시 촬영하거나 변경할 수 있어요</span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 2. 물건 이름 (AI 자동 입력 결과 확인 및 수정) */}
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">물건 이름 *</label>
           <div style={{ position: 'relative', width: '100%' }}>
@@ -826,9 +955,12 @@ export const AddTab: React.FC<AddTabProps> = ({
               ref={nameInputRef}
               type="text" 
               className="input-text" 
-              placeholder={isAnalyzingImage ? "🤖 AI가 사진 속 물건과 추천 태그를 인식하고 있어요..." : "예: 비상약, 헤어드라이기, 여권"}
+              placeholder={isAnalyzingImage ? "🤖 AI가 사진 속 물건과 추천 태그를 인식하고 있어요..." : "사진을 올리면 자동 입력 · 직접 수정 가능"}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!e.target.value.trim()) setAiAutoFilled(false);
+              }}
               style={{ paddingRight: (name || isAnalyzingImage) ? '40px' : '14px' }}
               required
             />
@@ -838,6 +970,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                 onClick={() => {
                   triggerHaptic('tickWeak');
                   setName('');
+                  setAiAutoFilled(false);
                   nameInputRef.current?.focus();
                 }}
                 style={{
@@ -876,59 +1009,6 @@ export const AddTab: React.FC<AddTabProps> = ({
               </div>
             )}
           </div>
-        </div>
-
-        {/* 스마트폰 카메라 연동 및 이미지 업로드 */}
-        <div className="form-group" style={{ marginBottom: 0 }}>
-          {imagePreview ? (
-            <div style={{ position: 'relative', width: '100%', height: '164px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', background: '#f8f9fa', border: '1px solid var(--border-medium)' }}>
-              <img 
-                src={imagePreview} 
-                alt="preview" 
-                onClick={() => setIsImagePickerOpen(true)}
-                title="탭하여 사진 변경"
-                style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#f8f9fa', cursor: 'pointer' }} 
-              />
-              <button 
-                type="button" 
-                onClick={() => { setImageFile(null); setImagePreview(null); }}
-                style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-              >
-                <X size={16} color="#fff" />
-              </button>
-            </div>
-          ) : (
-            <div 
-              onClick={() => setIsImagePickerOpen(true)}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '96px', height: 'auto', border: '2px dashed var(--border-medium)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', gap: '6px', background: 'var(--bg-subtle)', padding: '12px' }}
-            >
-              <Camera size={24} color="var(--text-tertiary)" />
-              <span style={{ fontSize: '13.5px', color: 'var(--text-secondary)', fontWeight: '600' }}>
-                물건 사진 등록 (카메라 촬영 / 앨범 선택)
-              </span>
-              <span style={{ fontSize: '12px', color: 'var(--toss-blue)', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Sparkles size={12} /> 사진 등록 시 물건 이름과 태그가 자동 입력됩니다
-              </span>
-            </div>
-          )}
-          {imagePreview && (
-            <div
-              onClick={() => setIsImagePickerOpen(true)}
-              style={{
-                marginTop: '6px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '5px',
-                fontSize: '12px',
-                color: 'var(--text-tertiary)',
-                cursor: 'pointer'
-              }}
-            >
-              <Camera size={12} color="var(--text-tertiary)" />
-              <span>사진을 터치하면 다시 촬영하거나 변경할 수 있어요</span>
-            </div>
-          )}
         </div>
 
         {/* 3단계 보관 위치 선택/추가 (물건 수정 화면과 동일한 EditLocationPicker로 통일) */}
