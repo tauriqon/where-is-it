@@ -45,6 +45,7 @@ export interface Item {
   updated_at: string;
   expiration_date?: string | null;
   is_private?: boolean;
+  deleted_at?: string | null;
 }
 
 // Search result item with breadcrumb path

@@ -2543,6 +2543,117 @@ export const dbService = {
       }
     },
 
+    softDelete: async (id: string): Promise<{ softDeleted: boolean; deletedAt: string | null }> => {
+      const nowIso = new Date().toISOString();
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase
+          .from('items')
+          .update({ deleted_at: nowIso })
+          .eq('id', id);
+
+        if (error) {
+          const isMissingDeletedAt =
+            error.message?.includes('deleted_at') ||
+            error.message?.includes('schema cache') ||
+            error.code === 'PGRST204' ||
+            error.code === '42703';
+
+          if (isMissingDeletedAt) {
+            console.warn("[Trash] 'deleted_at' column not found yet. Falling back to hard delete.", error.message);
+            await dbService.items.delete(id);
+            return { softDeleted: false, deletedAt: null };
+          }
+          throw error;
+        }
+        return { softDeleted: true, deletedAt: nowIso };
+      } else {
+        const list = getLocal<Item[]>(STORAGE_KEYS.ITEMS, SEED_ITEMS);
+        const idx = list.findIndex(it => it.id === id);
+        if (idx !== -1) {
+          list[idx] = { ...list[idx], deleted_at: nowIso, updated_at: nowIso };
+          setLocal(STORAGE_KEYS.ITEMS, list);
+        }
+        return { softDeleted: true, deletedAt: nowIso };
+      }
+    },
+
+    restore: async (id: string, fallbackSectionId?: string): Promise<Item> => {
+      const updates: Record<string, any> = { deleted_at: null };
+      if (fallbackSectionId) {
+        updates.section_id = fallbackSectionId;
+      }
+
+      if (isSupabaseConfigured && supabase) {
+        const { data, error } = await supabase
+          .from('items')
+          .update(updates)
+          .eq('id', id)
+          .select()
+          .single();
+        if (error) throw error;
+        return data;
+      } else {
+        const list = getLocal<Item[]>(STORAGE_KEYS.ITEMS, SEED_ITEMS);
+        const idx = list.findIndex(it => it.id === id);
+        if (idx === -1) throw new Error('Item not found');
+        const restoredItem: Item = {
+          ...list[idx],
+          ...updates,
+          updated_at: new Date().toISOString(),
+        };
+        list[idx] = restoredItem;
+        setLocal(STORAGE_KEYS.ITEMS, list);
+        return restoredItem;
+      }
+    },
+
+    purgeExpired: async (groupId: string, retentionDays: number = 30): Promise<string[]> => {
+      const cutoffIso = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+      const purgedIds: string[] = [];
+
+      if (isSupabaseConfigured && supabase) {
+        const { data: expired, error } = await supabase
+          .from('items')
+          .select('id, image_url')
+          .eq('group_id', groupId)
+          .not('deleted_at', 'is', null)
+          .lt('deleted_at', cutoffIso);
+
+        if (error) {
+          return [];
+        }
+
+        if (expired && expired.length > 0) {
+          const ids = expired.map(row => row.id);
+          const { error: delErr } = await supabase.from('items').delete().in('id', ids);
+          if (!delErr) {
+            purgedIds.push(...ids);
+            for (const row of expired) {
+              if (row.image_url) {
+                await deleteStorageImage(row.image_url);
+              }
+            }
+          }
+        }
+      } else {
+        const list = getLocal<Item[]>(STORAGE_KEYS.ITEMS, SEED_ITEMS);
+        const cutoffMs = new Date(cutoffIso).getTime();
+        const remaining: Item[] = [];
+        for (const it of list) {
+          if (it.group_id === groupId && it.deleted_at && new Date(it.deleted_at).getTime() < cutoffMs) {
+            purgedIds.push(it.id);
+          } else {
+            remaining.push(it);
+          }
+        }
+        if (purgedIds.length > 0) {
+          setLocal(STORAGE_KEYS.ITEMS, remaining);
+        }
+      }
+
+      return purgedIds;
+    },
+
     delete: async (id: string): Promise<void> => {
       let targetImageUrl: string | null = null;
       if (isSupabaseConfigured && supabase) {

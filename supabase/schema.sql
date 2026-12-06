@@ -86,9 +86,17 @@ create table if not exists public.items (
     tags text[] default array[]::text[] not null,
     expiration_date text,
     is_private boolean default false not null,
+    deleted_at timestamp with time zone default null,
     created_at timestamp with time zone default timezone('utc'::text, now()) not null,
     updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+
+-- [Phase 3 Step 2] 30일 스마트 휴지통 (Soft Delete) 컬럼 및 인덱스 (기존 테이블 호환)
+alter table public.items
+    add column if not exists deleted_at timestamp with time zone default null;
+
+create index if not exists idx_items_group_deleted_at
+    on public.items (group_id, deleted_at);
 
 -- 트리거 재등록
 drop trigger if exists trigger_update_items_updated_at on public.items;

@@ -12,6 +12,7 @@ interface DataContextType {
   storages: StorageUnit[];
   sections: Section[];
   items: Item[];
+  trashedItems: Item[];
   loading: boolean;
   dbError: string | null;
   refreshData: (silent?: boolean) => Promise<void>;
@@ -40,6 +41,9 @@ interface DataContextType {
   ) => Promise<Item>;
   updateItem: (id: string, updates: Partial<Omit<Item, 'id' | 'user_id' | 'created_at' | 'updated_at'>>) => Promise<Item>;
   deleteItem: (id: string, withUndo?: boolean) => Promise<void>;
+  restoreItem: (id: string) => Promise<{ item: Item; relocated: boolean }>;
+  permanentlyDeleteItem: (id: string) => Promise<void>;
+  emptyTrash: () => Promise<void>;
   uploadImage: (file: File) => Promise<string>;
   allTags: string[];
 }
@@ -74,6 +78,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [storages, setStorages] = useState<StorageUnit[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+  const [trashedItems, setTrashedItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [dbError, setDbError] = useState<string | null>(null);
 
@@ -151,11 +156,43 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       
       const visibleItems = isOwner ? fetchedItems : fetchedItems.filter(it => !it.is_private);
-      
+      const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+      const nowMs = Date.now();
+
+      const activeItems: Item[] = [];
+      const validTrashed: Item[] = [];
+      let hasExpiredTrash = false;
+
+      for (const it of visibleItems) {
+        if (!it.deleted_at) {
+          activeItems.push(it);
+        } else {
+          const deletedMs = new Date(it.deleted_at).getTime();
+          if (!Number.isNaN(deletedMs) && nowMs - deletedMs >= THIRTY_DAYS_MS) {
+            hasExpiredTrash = true;
+          } else {
+            validTrashed.push(it);
+          }
+        }
+      }
+
+      validTrashed.sort((a, b) => {
+        const aTime = a.deleted_at ? new Date(a.deleted_at).getTime() : 0;
+        const bTime = b.deleted_at ? new Date(b.deleted_at).getTime() : 0;
+        return bTime - aTime;
+      });
+
+      if (hasExpiredTrash) {
+        dbService.items.purgeExpired(activeGroup.id, 30).catch(err => {
+          console.warn('[Trash] Background expired purge failed:', err);
+        });
+      }
+
       setSpaces(fetchedSpaces);
       setStorages(fetchedStorages);
       setSections(fetchedSections);
-      setItems(visibleItems);
+      setItems(activeItems);
+      setTrashedItems(validTrashed);
     } catch (error: any) {
       console.error('Failed to load data:', error);
       setDbError(error.message || String(error));
@@ -200,6 +237,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setStorages([]);
         setSections([]);
         setItems([]);
+        setTrashedItems([]);
         setLoading(false);
       }
     }
@@ -463,26 +501,72 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const deleteItem = async (id: string, withUndo: boolean = true) => {
     const targetItem = items.find(it => it.id === id);
     if (!targetItem || !withUndo) {
-      await dbService.items.delete(id);
+      const res = await dbService.items.softDelete(id);
       setItems(prev => prev.filter(it => it.id !== id));
+      if (targetItem && res.softDeleted) {
+        setTrashedItems(prev => [
+          { ...targetItem, deleted_at: res.deletedAt },
+          ...prev.filter(it => it.id !== id)
+        ]);
+      }
       return;
     }
 
     // 1. UI에서 즉시 숨김 처리 (체감 속도 극대화)
     setItems(prev => prev.filter(it => it.id !== id));
 
-    // 2. 5초 Undo 토스트 노출 (실행 취소 시 복구, 5초 만료 시 DB/Storage 영구 파기)
+    // 2. 5초 Undo 토스트 노출 (실행 취소 시 즉시 복구, 만료/바로 삭제 시 30일 휴지통으로 Soft Delete)
     const marker = getSubjectMarker(targetItem.name);
     showUndoToast({
-      message: `"${targetItem.name}"${marker} 삭제되었습니다.`,
+      message: `"${targetItem.name}"${marker} 휴지통으로 이동했어요.`,
       duration: 5000,
       onUndo: () => {
         setItems(prev => [...prev, targetItem].sort((a, b) => a.name.localeCompare(b.name)));
       },
       onCommit: async () => {
-        await dbService.items.delete(id);
+        const res = await dbService.items.softDelete(id);
+        if (res.softDeleted) {
+          setTrashedItems(prev => [
+            { ...targetItem, deleted_at: res.deletedAt },
+            ...prev.filter(it => it.id !== id)
+          ]);
+        }
       }
     });
+  };
+
+  const restoreItem = async (id: string): Promise<{ item: Item; relocated: boolean }> => {
+    const target = trashedItems.find(it => it.id === id);
+    let fallbackSectionId: string | undefined;
+
+    if (target) {
+      const hasOriginalSection = sections.some(se => se.id === target.section_id);
+      if (!hasOriginalSection) {
+        const firstValidSection = sections[0];
+        if (!firstValidSection) {
+          throw new Error('복원할 보관 위치가 없습니다. 먼저 보관 위치를 만들어 주세요.');
+        }
+        fallbackSectionId = firstValidSection.id;
+      }
+    }
+
+    const restored = await dbService.items.restore(id, fallbackSectionId);
+    setTrashedItems(prev => prev.filter(it => it.id !== id));
+    setItems(prev => [...prev.filter(it => it.id !== id), restored].sort((a, b) => a.name.localeCompare(b.name)));
+    return { item: restored, relocated: Boolean(fallbackSectionId) };
+  };
+
+  const permanentlyDeleteItem = async (id: string): Promise<void> => {
+    await dbService.items.delete(id);
+    setTrashedItems(prev => prev.filter(it => it.id !== id));
+  };
+
+  const emptyTrash = async (): Promise<void> => {
+    const targets = [...trashedItems];
+    for (const item of targets) {
+      await dbService.items.delete(item.id);
+    }
+    setTrashedItems([]);
   };
 
   const uploadImage = async (file: File) => {
@@ -496,6 +580,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         storages,
         sections,
         items,
+        trashedItems,
         loading,
         dbError,
         refreshData,
@@ -511,6 +596,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createItem,
         updateItem,
         deleteItem,
+        restoreItem,
+        permanentlyDeleteItem,
+        emptyTrash,
         uploadImage,
         allTags,
       }}

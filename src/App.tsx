@@ -53,8 +53,8 @@ const AppContent: React.FC = () => {
     return 'home';
   });
   
-  // 설정 탭 내부의 하브 페이지 상태 관리 ('main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery')
-  const [settingsSubPage, setSettingsSubPage] = useState<'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery'>('main');
+  // 설정 탭 내부의 하브 페이지 상태 관리 ('main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery' | 'trash')
+  const [settingsSubPage, setSettingsSubPage] = useState<'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery' | 'trash'>('main');
 
   // 앱 마운트 시 이전 탭 잔존 캐시 소거 (단, 등록 중 재로딩 발생 시 드래프트/add 탭 보호)
   useEffect(() => {
@@ -75,7 +75,7 @@ const AppContent: React.FC = () => {
     } catch (e) {}
   }, []);
 
-  const handleSettingsSubPageChange = (subPage: 'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery') => {
+  const handleSettingsSubPageChange = (subPage: 'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery' | 'trash') => {
     setSettingsSubPage(subPage);
   };
 

@@ -92,8 +92,8 @@ const SECTION_QUICK_PRESETS = [
 
 
 interface SettingsTabProps {
-  subPage: 'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery';
-  onChangeSubPage: (subPage: 'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery') => void;
+  subPage: 'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery' | 'trash';
+  onChangeSubPage: (subPage: 'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery' | 'trash') => void;
   onNavigateTab: (tab: 'home' | 'explore' | 'add' | 'search' | 'settings', params?: any) => void;
   registerBackHandler?: (handler: () => boolean) => () => void;
 }
@@ -105,13 +105,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   registerBackHandler
 }) => {
   const { 
-    spaces, storages, sections, items,
+    spaces, storages, sections, items, trashedItems,
     createSpace, createStorage, createSection,
     deleteSpace, deleteStorage, deleteSection,
     updateSpace, updateStorage, updateSection,
+    restoreItem, permanentlyDeleteItem, emptyTrash,
     uploadImage,
     refreshData
   } = useData();
+
+  // [Phase 3 Step 2] 휴지통 복원/영구삭제 진행 상태
+  const [trashActionId, setTrashActionId] = useState<string | null>(null);
+  const [isEmptyingTrash, setIsEmptyingTrash] = useState(false);
 
   // [보관위치 관리] 통합 새 보관위치 추가 바텀시트 상태 (등록/수정과 동일한 EditLocationPicker 사용)
   const [isAddLocationSheetOpen, setIsAddLocationSheetOpen] = useState(false);
@@ -1159,6 +1164,52 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               <ChevronRight size={16} color="var(--text-tertiary)" />
             </div>
 
+            {/* 1-1. 30일 스마트 휴지통 */}
+            <div 
+              onClick={() => {
+                triggerHaptic('tap');
+                onChangeSubPage('trash');
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '14px 18px',
+                cursor: 'pointer',
+                borderBottom: '1px solid var(--border-light)',
+                transition: 'background var(--transition-fast)'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-subtle)'}
+              onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: 'rgba(240, 68, 82, 0.1)', color: 'var(--danger-red)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Trash2 size={19} />
+                </div>
+                <div>
+                  <span style={{ fontSize: '16px', fontWeight: '700', color: 'var(--text-primary)', display: 'block' }}>휴지통</span>
+                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px', display: 'block' }}>
+                    삭제한 물건 30일간 보관 및 원클릭 복원
+                  </span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                {trashedItems.length > 0 && (
+                  <span style={{
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    color: '#ffffff',
+                    background: 'var(--danger-red)',
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                  }}>
+                    {trashedItems.length}
+                  </span>
+                )}
+                <ChevronRight size={16} color="var(--text-tertiary)" />
+              </div>
+            </div>
+
             {/* 1-2. 내 프로필 / 호칭 관리 */}
             <div 
               onClick={() => onChangeSubPage('profile')}
@@ -1411,6 +1462,294 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </span>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          [1-0-0] 30일 스마트 휴지통 페이지 (subPage === 'trash')
+         ========================================================================= */}
+      {subPage === 'trash' && (
+        <div className="page-transition">
+          {renderStickyHeader('휴지통', '삭제된 물건은 30일간 안전하게 보관돼요')}
+
+          {/* 상단 안내 및 전체 비우기 바 */}
+          <div style={{
+            background: '#fff',
+            border: '1px solid var(--border-medium)',
+            borderRadius: '16px',
+            padding: '13px 16px',
+            marginBottom: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+          }}>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: '1.45' }}>
+              보관 기간(30일)이 지나면 사진과 함께 자동으로 영구 삭제됩니다.
+            </div>
+            {trashedItems.length > 0 && (
+              <button
+                type="button"
+                disabled={isEmptyingTrash || Boolean(trashActionId)}
+                onClick={async () => {
+                  triggerHaptic('tap');
+                  const ok = await showCustomConfirm(
+                    `휴지통의 물건 ${trashedItems.length}개를 모두 영구 삭제할까요?\n영구 삭제 후에는 복원할 수 없어요.`,
+                    {
+                      title: '휴지통 비우기',
+                      confirmText: '모두 영구 삭제',
+                      cancelText: '취소',
+                      isDanger: true,
+                    }
+                  );
+                  if (!ok) return;
+                  try {
+                    setIsEmptyingTrash(true);
+                    await emptyTrash();
+                    triggerHaptic('success');
+                    showToast('🗑️ 휴지통을 모두 비웠어요.', 2500, 'success');
+                  } catch (err: any) {
+                    showToast('휴지통 비우기 실패: ' + (err?.message || ''), 2800, 'error');
+                  } finally {
+                    setIsEmptyingTrash(false);
+                  }
+                }}
+                style={{
+                  flexShrink: 0,
+                  padding: '6px 11px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(240, 68, 82, 0.3)',
+                  background: 'rgba(240, 68, 82, 0.08)',
+                  color: 'var(--danger-red)',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: (isEmptyingTrash || Boolean(trashActionId)) ? 'not-allowed' : 'pointer',
+                  opacity: (isEmptyingTrash || Boolean(trashActionId)) ? 0.6 : 1,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {isEmptyingTrash ? '비우는 중...' : '전체 비우기'}
+              </button>
+            )}
+          </div>
+
+          {trashedItems.length === 0 ? (
+            <div style={{
+              background: '#fff',
+              border: '1px solid var(--border-medium)',
+              borderRadius: '18px',
+              padding: '44px 20px',
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '10px',
+            }}>
+              <div style={{
+                width: '48px',
+                height: '48px',
+                borderRadius: '50%',
+                background: 'var(--bg-subtle)',
+                color: 'var(--text-tertiary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+                <Trash2 size={22} />
+              </div>
+              <div style={{ fontSize: '15.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                휴지통이 비어 있어요
+              </div>
+              <div style={{ fontSize: '13px', color: 'var(--text-tertiary)', lineHeight: '1.5' }}>
+                실수로 물건을 삭제하더라도 여기에서<br />30일 이내에 언제든 원클릭으로 복원할 수 있어요.
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {trashedItems.map((item) => {
+                const sec = sections.find(se => se.id === item.section_id);
+                const st = sec ? storages.find(s => s.id === sec.storage_id) : undefined;
+                const sp = st ? spaces.find(p => p.id === st.space_id) : undefined;
+                const locationPath = [sp?.name, st?.name, sec?.name].filter(Boolean).join(' > ');
+                const deletedMs = item.deleted_at ? new Date(item.deleted_at).getTime() : Date.now();
+                const elapsedDays = Math.max(0, Math.floor((Date.now() - deletedMs) / (24 * 60 * 60 * 1000)));
+                const remainingDays = Math.max(1, 30 - elapsedDays);
+                const isBusy = trashActionId === item.id || isEmptyingTrash;
+
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      background: '#fff',
+                      border: '1px solid var(--border-medium)',
+                      borderRadius: '15px',
+                      padding: '12px 14px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                      {item.image_url ? (
+                        <img
+                          src={item.image_url}
+                          alt={item.name}
+                          style={{
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '10px',
+                            objectFit: 'cover',
+                            flexShrink: 0,
+                            background: '#f3f4f6',
+                          }}
+                        />
+                      ) : (
+                        <div style={{
+                          width: '44px',
+                          height: '44px',
+                          borderRadius: '10px',
+                          background: 'var(--bg-subtle)',
+                          color: 'var(--text-tertiary)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          fontSize: '18px',
+                        }}>
+                          📦
+                        </div>
+                      )}
+
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{
+                            fontSize: '14.5px',
+                            fontWeight: '700',
+                            color: 'var(--text-primary)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}>
+                            {item.name}
+                          </span>
+                          <span style={{
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            padding: '1px 6px',
+                            borderRadius: '6px',
+                            flexShrink: 0,
+                            background: remainingDays <= 3 ? 'rgba(240, 68, 82, 0.12)' : '#f3f4f6',
+                            color: remainingDays <= 3 ? 'var(--danger-red)' : '#4b5563',
+                          }}>
+                            D-{remainingDays}
+                          </span>
+                        </div>
+                        <div style={{
+                          fontSize: '12px',
+                          color: locationPath ? 'var(--text-tertiary)' : '#b45309',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          marginTop: '2px',
+                        }}>
+                          {locationPath || '기존 위치 삭제됨 (복원 시 기본 위치로 이동)'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={async () => {
+                          triggerHaptic('tap');
+                          try {
+                            setTrashActionId(item.id);
+                            const { relocated } = await restoreItem(item.id);
+                            triggerHaptic('success');
+                            showToast(
+                              relocated
+                                ? `✅ "${item.name}"을(를) 기본 보관 위치로 복원했어요.`
+                                : `✅ "${item.name}"을(를) 원래 위치로 복원했어요!`,
+                              2800,
+                              'success'
+                            );
+                          } catch (err: any) {
+                            showToast('복원 실패: ' + (err?.message || ''), 2800, 'error');
+                          } finally {
+                            setTrashActionId(null);
+                          }
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: '7px 10px',
+                          borderRadius: '10px',
+                          border: 'none',
+                          background: 'var(--toss-blue)',
+                          color: '#fff',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          cursor: isBusy ? 'not-allowed' : 'pointer',
+                          opacity: isBusy ? 0.6 : 1,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <RotateCcw size={13} />
+                        <span>복원</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="영구 삭제"
+                        onClick={async () => {
+                          triggerHaptic('tap');
+                          const ok = await showCustomConfirm(
+                            `"${item.name}"을(를) 영구 삭제할까요?\n영구 삭제 후에는 복원할 수 없어요.`,
+                            {
+                              title: '물건 영구 삭제',
+                              confirmText: '영구 삭제',
+                              cancelText: '취소',
+                              isDanger: true,
+                            }
+                          );
+                          if (!ok) return;
+                          try {
+                            setTrashActionId(item.id);
+                            await permanentlyDeleteItem(item.id);
+                            triggerHaptic('success');
+                            showToast(`🗑️ "${item.name}"을(를) 영구 삭제했어요.`, 2400, 'info');
+                          } catch (err: any) {
+                            showToast('영구 삭제 실패: ' + (err?.message || ''), 2800, 'error');
+                          } finally {
+                            setTrashActionId(null);
+                          }
+                        }}
+                        style={{
+                          width: '32px',
+                          height: '32px',
+                          borderRadius: '10px',
+                          border: '1px solid var(--border-medium)',
+                          background: '#fff',
+                          color: 'var(--danger-red)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: isBusy ? 'not-allowed' : 'pointer',
+                          opacity: isBusy ? 0.6 : 1,
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
