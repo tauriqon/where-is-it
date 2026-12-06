@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Camera, Plus, X, Tag, Loader2, Check, ChevronDown, ChevronUp, ChevronRight, Sparkles } from 'lucide-react';
+import { Camera, Plus, X, Tag, Loader2, Check, ChevronDown, ChevronUp, ChevronRight, Sparkles, AlertCircle } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
 import EditLocationPicker from './EditLocationPicker';
@@ -9,7 +9,7 @@ import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
 import { ENABLE_FAMILY_SYNC } from '../version';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
-import { showToast } from '../utils/toast';
+import { showToast, showCustomConfirm } from '../utils/toast';
 import { recognizeItemAndTags, isAiVisionConfigured } from '../services/aiVision';
 import { compressImage, fileToPreviewDataUrl } from '../utils/imageCompressor';
 
@@ -81,8 +81,8 @@ export const AddTab: React.FC<AddTabProps> = ({
   registerTabLeaveHandler
 }) => {
   const { 
-    spaces, storages, sections, 
-    createItem, uploadImage, allTags 
+    spaces, storages, sections, items,
+    createItem, updateItem, uploadImage, allTags 
   } = useData();
   const { user, activeGroup, isOwner: authIsOwner, activeGroupMembers } = useAuth();
   const isOwner = Boolean(authIsOwner || (activeGroup && user && (activeGroup.owner_id === user.id || activeGroupMembers?.some(m => m.user_id === user.id && m.role === 'owner'))));
@@ -105,6 +105,8 @@ export const AddTab: React.FC<AddTabProps> = ({
   const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
   const [aiAnalysisMeta, setAiAnalysisMeta] = useState<{ model: string | null; elapsedMs: number } | null>(null);
   const [aiAutoFilled, setAiAutoFilled] = useState(false);
+  const [isDuplicateListExpanded, setIsDuplicateListExpanded] = useState(false);
+  const [mergingItemId, setMergingItemId] = useState<string | null>(null);
 
   // 마지막 사용 위치 로컬스토리지 헬퍼
   const getLastUsedLocation = () => {
@@ -349,6 +351,59 @@ export const AddTab: React.FC<AddTabProps> = ({
       return true;
     });
   }, [spaces]);
+
+  // [Phase 3 Step 1] 실시간 중복·유사 물건 감지 (공백·대소문자 무시, 2글자 이상부터 매칭)
+  const duplicateMatches = useMemo(() => {
+    const normalize = (val: string) => (val || '').replace(/\s+/g, '').toLowerCase();
+    const query = normalize(name);
+    if (query.length < 2) return [];
+
+    const sectionMap = new Map(sections.map(se => [se.id, se]));
+    const storageMap = new Map(storages.map(st => [st.id, st]));
+    const spaceMap = new Map(spaces.map(sp => [sp.id, sp]));
+
+    const matches = items
+      .map(item => {
+        const itemNorm = normalize(item.name);
+        if (itemNorm.length < 2) return null;
+        const isExactName = itemNorm === query;
+        const isSimilarName = !isExactName && (itemNorm.includes(query) || query.includes(itemNorm));
+        if (!isExactName && !isSimilarName) return null;
+
+        const isSameSection = Boolean(selectedSectionId && item.section_id === selectedSectionId);
+        const sec = sectionMap.get(item.section_id);
+        const st = sec ? storageMap.get(sec.storage_id) : undefined;
+        const sp = st ? spaceMap.get(st.space_id) : undefined;
+        const locationPath = [sp?.name, st?.name, sec?.name].filter(Boolean).join(' > ') || '위치 미지정';
+
+        const priority =
+          (isExactName && isSameSection) ? 0 :
+          isExactName ? 1 :
+          isSameSection ? 2 : 3;
+
+        return {
+          item,
+          isExactName,
+          isSameSection,
+          locationPath,
+          priority,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+    matches.sort((a, b) => a.priority - b.priority || a.item.name.localeCompare(b.item.name));
+    return matches;
+  }, [name, items, sections, storages, spaces, selectedSectionId]);
+
+  const exactSameLocationMatch = useMemo(
+    () => duplicateMatches.find(m => m.isExactName && m.isSameSection) || null,
+    [duplicateMatches]
+  );
+
+  // 이름이 바뀌면 중복 목록 펼침 상태 초기화
+  useEffect(() => {
+    setIsDuplicateListExpanded(false);
+  }, [name]);
 
   // 기존 등록된 태그 목록 (검색 필터링 및 선택된 항목 우선 정렬)
   const displayExistingTags = useMemo(() => {
@@ -616,6 +671,52 @@ export const AddTab: React.FC<AddTabProps> = ({
     setTimeout(performScroll, 200);
   };
 
+  // 등록/수량 합치기 완료 후 입력 필드만 초기화 (선택된 위치 3단계는 연속 등록을 위해 유지)
+  const resetItemFormAfterSave = () => {
+    localStorage.removeItem('wii_add_item_draft');
+    sessionStorage.removeItem('wii_add_item_draft');
+    clearDraftImageStore();
+    setHasRestoredDraft(false);
+
+    setName('');
+    setAiAutoFilled(false);
+    setDescription('');
+    setQuantity(1);
+    setTags([]);
+    setTagInput('');
+    setImageFile(null);
+    setImagePreview(null);
+    setHasExpiration(false);
+    setExpirationDate('');
+    setIsPrivate(false);
+    setIsExtraInfoOpen(false);
+    setIsLocationPickerExpanded(false);
+    setIsDuplicateListExpanded(false);
+  };
+
+  // [Phase 3 Step 1] 기존 동일/유사 물건에 수량 합치기
+  const handleMergeQuantity = async (targetItem: typeof items[number]) => {
+    if (isUploading || mergingItemId) return;
+    const prevQty = Math.max(1, targetItem.quantity || 1);
+    const addQty = Math.max(1, quantity || 1);
+    const nextQty = prevQty + addQty;
+
+    try {
+      setMergingItemId(targetItem.id);
+      await updateItem(targetItem.id, { quantity: nextQty });
+      triggerHaptic('success');
+      showToast(`✅ "${targetItem.name}" 수량을 ${prevQty}개 → ${nextQty}개로 합쳤어요!`, 3200, 'success');
+      resetItemFormAfterSave();
+      scrollToTop();
+    } catch (err: any) {
+      console.error(err);
+      showToast('수량 합치기 중 오류가 발생했어요: ' + (err?.message || ''), 2800, 'error');
+    } finally {
+      setMergingItemId(null);
+      setTimeout(scrollToTop, 100);
+    }
+  };
+
   // ==========================================
   // [제출] 물건 등록 완료
   // ==========================================
@@ -628,6 +729,25 @@ export const AddTab: React.FC<AddTabProps> = ({
     if (!selectedSectionId) {
       alert('세부 보관 위치까지 모두 선택해 주세요.');
       return;
+    }
+
+    // [Phase 3 Step 1] 같은 위치에 같은 이름의 물건이 이미 있으면 수량 합치기 우선 제안
+    if (exactSameLocationMatch) {
+      const existing = exactSameLocationMatch.item;
+      const prevQty = Math.max(1, existing.quantity || 1);
+      const addQty = Math.max(1, quantity || 1);
+      const shouldMerge = await showCustomConfirm(
+        `"${existing.name}"(현재 ${prevQty}개)이(가) 이미 이 위치에 등록되어 있어요.\n기존 물건에 수량을 합칠까요? (${prevQty}개 → ${prevQty + addQty}개)`,
+        {
+          title: '이미 같은 위치에 있는 물건이에요',
+          confirmText: `수량 합치기 (${prevQty + addQty}개)`,
+          cancelText: '별도로 새로 등록',
+        }
+      );
+      if (shouldMerge) {
+        await handleMergeQuantity(existing);
+        return;
+      }
     }
 
     try {
@@ -661,31 +781,14 @@ export const AddTab: React.FC<AddTabProps> = ({
         sectionId: selectedSectionId
       }));
 
-      // 2) 성공 시 드래프트 소거
-      localStorage.removeItem('wii_add_item_draft');
-      sessionStorage.removeItem('wii_add_item_draft');
-      clearDraftImageStore();
-      setHasRestoredDraft(false);
-
       const registeredItemName = name.trim();
       triggerHaptic('success');
       showToast(`🎉 "${registeredItemName}" 등록 완료! 같은 위치에 다음 물건을 바로 등록할 수 있어요.`, 3500, 'success');
 
-      // 3) 물건 세부 정보만 초기화 (선택된 위치 3단계는 그대로 유지!)
-      setName('');
-      setDescription('');
-      setQuantity(1);
-      setTags([]);
-      setTagInput('');
-      setImageFile(null);
-      setImagePreview(null);
-      setHasExpiration(false);
-      setExpirationDate('');
-      setIsPrivate(false);
-      setIsExtraInfoOpen(false);
-      setIsLocationPickerExpanded(false);
+      // 2) 드래프트 소거 및 물건 세부 정보만 초기화 (선택된 위치 3단계는 그대로 유지!)
+      resetItemFormAfterSave();
 
-      // 4) 최상단(Top)으로 부드럽게 스크롤하여 다음 물건 등록 준비
+      // 3) 최상단(Top)으로 부드럽게 스크롤하여 다음 물건 등록 준비
       scrollToTop();
     } catch (err: any) {
       console.error(err);
@@ -1021,6 +1124,170 @@ export const AddTab: React.FC<AddTabProps> = ({
               </div>
             )}
           </div>
+
+          {/* [Phase 3 Step 1] 실시간 중복·유사 물건 안내 및 수량 합치기 카드 */}
+          {!isAnalyzingImage && duplicateMatches.length > 0 && (
+            <div
+              style={{
+                marginTop: '8px',
+                padding: '10px 12px',
+                borderRadius: '12px',
+                background: exactSameLocationMatch ? '#fffbeb' : '#f4f8ff',
+                border: `1px solid ${exactSameLocationMatch ? '#fde68a' : '#dbeafe'}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '6px',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  color: exactSameLocationMatch ? '#b45309' : '#1d4ed8',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <AlertCircle size={14} />
+                  {exactSameLocationMatch
+                    ? '같은 위치에 똑같은 물건이 이미 있어요'
+                    : `이미 등록된 비슷한 물건이 있어요 (${duplicateMatches.length}개)`}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {(isDuplicateListExpanded ? duplicateMatches : duplicateMatches.slice(0, 3)).map(({ item, isSameSection, locationPath }) => {
+                  const isMergingThis = mergingItemId === item.id;
+                  const addQty = Math.max(1, quantity || 1);
+                  return (
+                    <div
+                      key={item.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '7px 9px',
+                        borderRadius: '10px',
+                        background: '#ffffff',
+                        border: `1px solid ${isSameSection ? '#fcd34d' : '#e5e7eb'}`,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                        {item.image_url && (
+                          <img
+                            src={item.image_url}
+                            alt={item.name}
+                            style={{
+                              width: '32px',
+                              height: '32px',
+                              borderRadius: '7px',
+                              objectFit: 'cover',
+                              flexShrink: 0,
+                              background: '#f3f4f6',
+                            }}
+                          />
+                        )}
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                            <span
+                              style={{
+                                fontSize: '13px',
+                                fontWeight: '700',
+                                color: 'var(--text-primary)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                maxWidth: '100%',
+                              }}
+                            >
+                              {item.name}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: '11px',
+                                fontWeight: '600',
+                                color: '#4b5563',
+                                background: '#f3f4f6',
+                                padding: '1px 6px',
+                                borderRadius: '6px',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {Math.max(1, item.quantity || 1)}개
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              fontSize: '11.5px',
+                              color: isSameSection ? '#b45309' : 'var(--text-tertiary)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              marginTop: '1px',
+                            }}
+                          >
+                            {isSameSection ? `같은 위치 · ${locationPath}` : locationPath}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isUploading || Boolean(mergingItemId)}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          handleMergeQuantity(item);
+                        }}
+                        style={{
+                          flexShrink: 0,
+                          padding: '6px 9px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: isSameSection ? '#f59e0b' : 'var(--toss-blue)',
+                          color: '#ffffff',
+                          fontSize: '11.5px',
+                          fontWeight: '700',
+                          cursor: (isUploading || Boolean(mergingItemId)) ? 'not-allowed' : 'pointer',
+                          opacity: (isUploading || Boolean(mergingItemId)) ? 0.65 : 1,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {isMergingThis ? '합치는 중...' : `+${addQty} 합치기`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {duplicateMatches.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setIsDuplicateListExpanded(prev => !prev);
+                  }}
+                  style={{
+                    alignSelf: 'center',
+                    background: 'none',
+                    border: 'none',
+                    padding: '2px 6px',
+                    fontSize: '11.5px',
+                    fontWeight: '600',
+                    color: exactSameLocationMatch ? '#b45309' : '#2563eb',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isDuplicateListExpanded
+                    ? '접기'
+                    : `+${duplicateMatches.length - 3}개 더 보기`}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 3단계 보관 위치 선택/추가 (물건 수정 화면과 동일한 EditLocationPicker로 통일) */}
