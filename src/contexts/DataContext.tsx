@@ -3,7 +3,7 @@ import { dbService } from '../services/db';
 import { useAuth } from './AuthContext';
 import { supabase, isSupabaseConfigured } from '../supabase';
 import type { Space, StorageUnit, Section, Item } from '../types';
-import { triggerSaveEditAd } from '../services/ads';
+import { MIN_ITEMS_FOR_ADS, preloadInterstitialAd, triggerSaveEditAd } from '../services/ads';
 import { trackItemCreated } from '../services/analytics';
 import { showUndoToast } from '../utils/toast';
 
@@ -204,6 +204,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
   }, [user, activeGroup, authLoading, refreshData]);
+
+  // 보관 물건이 광고 노출 기준(10개) 이상이면 전면 광고를 백그라운드에서 미리 로드
+  useEffect(() => {
+    if (items.length >= MIN_ITEMS_FOR_ADS) {
+      preloadInterstitialAd();
+    }
+  }, [items.length >= MIN_ITEMS_FOR_ADS]);
 
   // --- Spaces CRUD ---
   const createSpace = async (name: string, icon: string) => {
@@ -434,7 +441,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     trackItemCreated(name, Boolean(expirationDate)).catch(err => console.warn('Failed to track item creation:', err));
 
     const totalCount = items.length + 1;
-    if (totalCount >= 30) {
+    if (totalCount >= MIN_ITEMS_FOR_ADS) {
       setTimeout(() => {
         triggerSaveEditAd(totalCount).catch(err => console.warn('Failed to play save ad:', err));
       }, 700);
@@ -445,7 +452,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateItem = async (id: string, updates: Partial<Omit<Item, 'id' | 'user_id' | 'created_at' | 'updated_at'>>) => {
     const updated = await dbService.items.update(id, updates);
     setItems(prev => prev.map(it => it.id === id ? updated : it));
-    if (items.length >= 30) {
+    if (items.length >= MIN_ITEMS_FOR_ADS) {
       setTimeout(() => {
         triggerSaveEditAd(items.length).catch(err => console.warn('Failed to play edit ad:', err));
       }, 700);

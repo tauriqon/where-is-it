@@ -15,7 +15,7 @@ import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
 import { showToast, showCustomConfirm } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
-import { triggerSearchViewAd } from '../services/ads';
+import { MIN_ITEMS_FOR_ADS, triggerSearchViewAd } from '../services/ads';
 import { trackItemSearched } from '../services/analytics';
 
 const triggerHaptic = (
@@ -578,7 +578,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
     setIsEditing(false);
     setIsDetailOpen(false);
     setViewItemId(null);
-    if (items.length >= 30) {
+    if (items.length >= MIN_ITEMS_FOR_ADS) {
       setTimeout(() => {
         triggerSearchViewAd(items.length).catch(err => console.warn('Failed to play search ad:', err));
       }, 200);

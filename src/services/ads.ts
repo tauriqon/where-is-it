@@ -12,10 +12,17 @@ const STORAGE_KEYS = {
 } as const;
 
 // 광고 정책 상수
-const MIN_ITEMS_FOR_ADS = 30; // 30개 이상 보관 시 노출 대상
+export const MIN_ITEMS_FOR_ADS = 10; // 10개 이상 보관 시 노출 대상
 const SAVE_EDIT_FREQUENCY = 5; // 등록/수정 5회마다 1회
 const SEARCH_VIEW_FREQUENCY = 7; // 검색상세 7회마다 1회
 const COOLDOWN_MS = 5 * 60 * 1000; // 최소 5분 시간 쿨다운 (300,000ms)
+const LOAD_TIMEOUT_MS = 8000; // 광고 로드 최대 대기 시간 (8초)
+const SHOW_START_TIMEOUT_MS = 10000; // 광고 시작 이벤트 대기 타임아웃 (10초)
+
+// 전면 광고 로드/재생 상태 관리 (중복 로드 및 동시 송출 방지)
+let isInterstitialLoaded = false;
+let interstitialLoadPromise: Promise<boolean> | null = null;
+let isShowingInterstitial = false;
 
 /**
  * 안전한 로컬 스토리지 숫자 읽기
@@ -41,12 +48,109 @@ const setStoredNumber = (key: string, value: number): void => {
 };
 
 /**
+ * 전면 광고를 미리 로드하고 'loaded' 이벤트를 대기합니다.
+ * - 이미 캐시되어 있으면 즉시 true 반환
+ * - 중복 로드 요청은 하나의 Promise로 병합
+ */
+export const loadInterstitialAd = async (timeoutMs: number = LOAD_TIMEOUT_MS): Promise<boolean> => {
+  const canLoad = typeof GoogleAdMob !== 'undefined' &&
+                  GoogleAdMob?.loadAppsInTossAdMob?.isSupported &&
+                  GoogleAdMob.loadAppsInTossAdMob.isSupported();
+
+  if (!canLoad) {
+    return false;
+  }
+
+  // 네이티브 캐시 상태 먼저 확인 (지원 시)
+  try {
+    if (GoogleAdMob?.isAppsInTossAdMobLoaded?.isSupported?.()) {
+      const cached = await GoogleAdMob.isAppsInTossAdMobLoaded({
+        adGroupId: INTERSTITIAL_AD_GROUP_ID,
+      });
+      if (cached) {
+        isInterstitialLoaded = true;
+        return true;
+      }
+      isInterstitialLoaded = false;
+    } else if (isInterstitialLoaded) {
+      return true;
+    }
+  } catch (err) {
+    console.warn('[Ads] Failed to check cached ad status:', err);
+  }
+
+  if (interstitialLoadPromise) {
+    return interstitialLoadPromise;
+  }
+
+  interstitialLoadPromise = new Promise<boolean>((resolve) => {
+    let settled = false;
+    let cleanup: (() => void) | undefined;
+
+    const finish = (loaded: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        cleanup?.();
+      } catch {
+        // ignore cleanup error
+      }
+      isInterstitialLoaded = loaded;
+      resolve(loaded);
+    };
+
+    const timer = setTimeout(() => {
+      console.warn(`[Ads] Interstitial load timed out after ${timeoutMs}ms`);
+      finish(false);
+    }, timeoutMs);
+
+    try {
+      cleanup = GoogleAdMob.loadAppsInTossAdMob({
+        options: { adGroupId: INTERSTITIAL_AD_GROUP_ID },
+        onEvent: (event) => {
+          console.log('[Ads] Interstitial Load Event:', event.type);
+          if (event.type === 'loaded') {
+            finish(true);
+          }
+        },
+        onError: (err) => {
+          console.warn('[Ads] Interstitial Load Error:', err);
+          finish(false);
+        },
+      });
+    } catch (e) {
+      console.error('[Ads] Interstitial load crash:', e);
+      finish(false);
+    }
+  }).finally(() => {
+    interstitialLoadPromise = null;
+  });
+
+  return interstitialLoadPromise;
+};
+
+/**
+ * 백그라운드에서 전면 광고를 미리 로드합니다. (비차단)
+ */
+export const preloadInterstitialAd = (): void => {
+  loadInterstitialAd().catch((err) => {
+    console.warn('[Ads] Background preload failed:', err);
+  });
+};
+
+/**
  * 전면 광고 송출 코어 로직
  * - 5분 쿨다운 검증
- * - 사전 안내 토스트 노출 후 1초 대기 (사용자 UX 보호)
- * - 토스 SDK를 통한 전면 광고 재생 및 완료 대기
+ * - 광고 로드 완료('loaded') 보장 후 사전 안내 토스트 노출 (실패 시 오안내 방지)
+ * - 실제 노출 성공 시에만 쿨다운 기록 및 다음 광고 백그라운드 프리로드
  */
 const showInterstitialCore = async (reason: string): Promise<boolean> => {
+  if (isShowingInterstitial) {
+    console.log(`[Ads] Interstitial already showing. Skipping: ${reason}`);
+    return false;
+  }
+
   const now = Date.now();
   const lastShownTime = getStoredNumber(STORAGE_KEYS.LAST_SHOWN_TIME, 0);
 
@@ -57,60 +161,106 @@ const showInterstitialCore = async (reason: string): Promise<boolean> => {
     return false;
   }
 
-  const isSupported = typeof GoogleAdMob !== 'undefined' && 
-                      GoogleAdMob?.showAppsInTossAdMob?.isSupported && 
+  const isSupported = typeof GoogleAdMob !== 'undefined' &&
+                      GoogleAdMob?.showAppsInTossAdMob?.isSupported &&
                       GoogleAdMob.showAppsInTossAdMob.isSupported();
 
-  // 2. 광고 실행 전 사용자에게 부드러운 사전 안내 토스트 노출 (돌발 팝업 방지 UX)
-  showToast('💡 30개 이상 보관 중: 잠시 후 안내 광고가 표시됩니다.', 2200, 'info');
-
-  // 사용자가 안내를 자연스럽게 인지할 수 있도록 1초 대기
-  await new Promise(resolve => setTimeout(resolve, 1000));
-
-  // 쿨다운 시작 시점 기록 (사용자 피로도 방지를 위해 광고 요청 시점부터 즉시 쿨다운 적용)
-  setStoredNumber(STORAGE_KEYS.LAST_SHOWN_TIME, Date.now());
-
   if (!isSupported) {
+    showToast('💡 잠시 후 안내 광고가 표시됩니다.', 2200, 'info');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    setStoredNumber(STORAGE_KEYS.LAST_SHOWN_TIME, Date.now());
     console.log(`[Ads] AdMob not supported in this environment (${reason}). Showing simulated interstitial ad.`);
-    showToast('📺 [광고 시뮬레이션] 30개 초과 무료 보관 안내 광고가 정상 완료되었습니다.', 2500, 'success');
+    showToast('📺 [광고 시뮬레이션] 무료 보관 안내 광고가 정상 완료되었습니다.', 2500, 'success');
     return true;
   }
 
-  return new Promise((resolve) => {
-    try {
-      // 1. 광고 미리 불러오기 (지원 시)
-      if (GoogleAdMob.loadAppsInTossAdMob?.isSupported?.()) {
-        GoogleAdMob.loadAppsInTossAdMob({
-          options: { adGroupId: INTERSTITIAL_AD_GROUP_ID },
-          onEvent: (event) => console.log('[Ads] Interstitial Load Event:', event.type),
-          onError: (err) => console.warn('[Ads] Interstitial Load Error:', err)
-        });
-      }
-
-      // 2. 광고 재생
-      GoogleAdMob.showAppsInTossAdMob({
-        options: { adGroupId: INTERSTITIAL_AD_GROUP_ID },
-        onEvent: (event) => {
-          console.log('[Ads] Interstitial Event:', event.type);
-          if (event.type === 'dismissed' || event.type === 'failedToShow') {
-            resolve(event.type === 'dismissed');
-          }
-        },
-        onError: (err) => {
-          console.warn('[Ads] Interstitial error showing:', err);
-          resolve(false);
-        }
-      });
-    } catch (e) {
-      console.error('[Ads] Interstitial ad crash:', e);
-      resolve(false);
+  isShowingInterstitial = true;
+  try {
+    // 2. 광고가 로드되어 있는지 먼저 보장 (미로드 시 loaded 이벤트까지 대기)
+    const isReady = await loadInterstitialAd(LOAD_TIMEOUT_MS);
+    if (!isReady) {
+      console.warn(`[Ads] Interstitial ad not ready (${reason}). Skipping without cooldown.`);
+      return false;
     }
-  });
+
+    // 3. 광고 준비 완료 후 사용자에게 부드러운 사전 안내 토스트 노출 (돌발 팝업 방지 UX)
+    showToast('💡 잠시 후 안내 광고가 표시됩니다.', 2200, 'info');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
+    // 4. 광고 재생
+    const shown = await new Promise<boolean>((resolve) => {
+      let settled = false;
+      let didShowOrImpress = false;
+      let cleanup: (() => void) | undefined;
+
+      const finish = (result: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(startTimer);
+        try {
+          cleanup?.();
+        } catch {
+          // ignore cleanup error
+        }
+        resolve(result);
+      };
+
+      // 광고가 아예 열리지 않고 무응답일 때를 대비한 안전 타임아웃 (show/impression 수신 시 해제)
+      const startTimer = setTimeout(() => {
+        if (!didShowOrImpress) {
+          console.warn('[Ads] Interstitial show start timed out.');
+          isInterstitialLoaded = false;
+          finish(false);
+        }
+      }, SHOW_START_TIMEOUT_MS);
+
+      try {
+        cleanup = GoogleAdMob.showAppsInTossAdMob({
+          options: { adGroupId: INTERSTITIAL_AD_GROUP_ID },
+          onEvent: (event) => {
+            console.log('[Ads] Interstitial Event:', event.type);
+            if (event.type === 'show' || event.type === 'impression') {
+              didShowOrImpress = true;
+              clearTimeout(startTimer);
+              isInterstitialLoaded = false;
+              setStoredNumber(STORAGE_KEYS.LAST_SHOWN_TIME, Date.now());
+            } else if (event.type === 'dismissed') {
+              isInterstitialLoaded = false;
+              if (!didShowOrImpress) {
+                setStoredNumber(STORAGE_KEYS.LAST_SHOWN_TIME, Date.now());
+              }
+              finish(true);
+            } else if (event.type === 'failedToShow') {
+              isInterstitialLoaded = false;
+              finish(false);
+            }
+          },
+          onError: (err) => {
+            console.warn('[Ads] Interstitial error showing:', err);
+            isInterstitialLoaded = false;
+            finish(false);
+          },
+        });
+      } catch (e) {
+        console.error('[Ads] Interstitial ad crash:', e);
+        isInterstitialLoaded = false;
+        finish(false);
+      }
+    });
+
+    // 5. 노출 종료 후 다음 광고를 백그라운드에서 미리 로드
+    if (shown) {
+      setTimeout(() => preloadInterstitialAd(), 1500);
+    }
+    return shown;
+  } finally {
+    isShowingInterstitial = false;
+  }
 };
 
 /**
  * [정책 1] 물건 등록 및 수정 시 광고 트리거
- * - 보관 물건 30개 이상 보유 시에만 활성화
+ * - 보관 물건 10개 이상 보유 시에만 활성화
  * - 등록/수정 5회마다 1회 노출
  * - 직전 광고 노출 후 5분 쿨다운 필수 충족
  */
@@ -127,12 +277,14 @@ export const triggerSaveEditAd = async (totalItemCount: number): Promise<boolean
   if (currentCount % SAVE_EDIT_FREQUENCY === 0) {
     return await showInterstitialCore(`Save/Edit #${currentCount}`);
   }
+  // 다음 트리거에 대비해 백그라운드 프리로드
+  preloadInterstitialAd();
   return false;
 };
 
 /**
  * [정책 2] 검색 결과 상세 조회 시 광고 트리거
- * - 보관 물건 30개 이상 보유 시에만 활성화
+ * - 보관 물건 10개 이상 보유 시에만 활성화
  * - 검색 상세 조회 7회마다 1회 노출
  * - 직전 광고 노출 후 5분 쿨다운 필수 충족
  */
@@ -149,6 +301,8 @@ export const triggerSearchViewAd = async (totalItemCount: number): Promise<boole
   if (currentCount % SEARCH_VIEW_FREQUENCY === 0) {
     return await showInterstitialCore(`Search View #${currentCount}`);
   }
+  // 다음 트리거에 대비해 백그라운드 프리로드
+  preloadInterstitialAd();
   return false;
 };
 
