@@ -76,7 +76,7 @@ export interface GroupMember {
   id: string;
   group_id: string;
   user_id: string;
-  role: string; // 'owner' | 'member'
+  role: string; // 'owner' | 'editor' | 'viewer' | 'member' (legacy member === editor)
   user_name?: string | null;
   created_at: string;
 }

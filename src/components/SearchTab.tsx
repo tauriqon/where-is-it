@@ -63,7 +63,7 @@ const getChosung = (str: string) => {
 
 export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage, registerBackHandler }) => {
   const { items, spaces, storages, sections, deleteItem, updateItem, uploadImage, allTags, createSpace, createStorage, createSection } = useData();
-  const { user, activeGroup, isOwner: authIsOwner, activeGroupMembers } = useAuth();
+  const { user, activeGroup, isOwner: authIsOwner, canEditItems, activeGroupMembers } = useAuth();
   const isOwner = Boolean(authIsOwner || (activeGroup && user && (activeGroup.owner_id === user.id || activeGroupMembers?.some(m => m.user_id === user.id && m.role === 'owner'))));
   
   // 파일 입력 Ref 선언 ( label 터치 오류 차단용 )
@@ -1320,6 +1320,18 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onNavigateTab, onZoomImage
                 >
                   취소
                 </button>
+              </div>
+            ) : !canEditItems ? (
+              <div style={{
+                textAlign: 'center',
+                fontSize: '12.5px',
+                fontWeight: '600',
+                color: 'var(--text-tertiary)',
+                padding: '10px 12px',
+                background: 'var(--bg-subtle)',
+                borderRadius: '10px',
+              }}>
+                👀 보기 전용 권한으로 참여 중이에요 (수정·삭제 불가)
               </div>
             ) : isPendingDelete ? (
               <InlineDeleteConfirmBar

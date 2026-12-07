@@ -84,7 +84,7 @@ export const AddTab: React.FC<AddTabProps> = ({
     spaces, storages, sections, items,
     createItem, updateItem, uploadImage, allTags 
   } = useData();
-  const { user, activeGroup, isOwner: authIsOwner, activeGroupMembers } = useAuth();
+  const { user, activeGroup, isOwner: authIsOwner, canEditItems, activeGroupMembers } = useAuth();
   const isOwner = Boolean(authIsOwner || (activeGroup && user && (activeGroup.owner_id === user.id || activeGroupMembers?.some(m => m.user_id === user.id && m.role === 'owner'))));
 
   // 파일 입력 Ref 선언 ( label 터치 오류 차단용 )
@@ -930,6 +930,59 @@ export const AddTab: React.FC<AddTabProps> = ({
     selectedStorageId,
     selectedSectionId
   ]);
+
+  if (!canEditItems) {
+    return (
+      <div
+        className="page-transition"
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '28px 24px',
+          textAlign: 'center',
+          gap: '12px',
+        }}
+      >
+        <div
+          style={{
+            width: '56px',
+            height: '56px',
+            borderRadius: '50%',
+            background: '#f3f4f6',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '26px',
+          }}
+        >
+          👀
+        </div>
+        <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '700', color: 'var(--text-primary)' }}>
+          보기 전용 권한으로 참여 중이에요
+        </h3>
+        <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: '1.55' }}>
+          이 가족 보관소에서는 물건 찾기만 가능해요.<br />
+          물건을 등록·수정하려면 보관소 소유자에게<br />
+          <strong>&apos;공동 편집&apos;</strong> 권한을 요청해 주세요.
+        </p>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => {
+            triggerHaptic('tap');
+            onNavigateTab('home');
+          }}
+          style={{ marginTop: '8px', padding: '11px 22px', width: 'auto', minHeight: '42px', height: 'auto', fontSize: '14px' }}
+        >
+          홈으로 돌아가기
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

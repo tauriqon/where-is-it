@@ -179,7 +179,10 @@ create policy "group_members_insert" on public.group_members for insert with che
   user_id = auth.uid() 
   or public.is_group_owner(group_id, auth.uid())
 );
-create policy "group_members_update" on public.group_members for update using (user_id = auth.uid());
+create policy "group_members_update" on public.group_members for update using (
+  user_id = auth.uid()
+  or public.is_group_owner(group_id, auth.uid())
+);
 create policy "group_members_delete" on public.group_members for delete using (
   user_id = auth.uid()
   or public.is_group_owner(group_id, auth.uid())

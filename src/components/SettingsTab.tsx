@@ -153,10 +153,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     myRequests, incomingRequests, 
     activeGroupMembers,
     isOwner: authIsOwner,
+    canEditItems,
+    canManageStructure,
     submitJoinRequest, cancelJoinRequest, 
     approveRequest, rejectRequest, refreshRequests,
     switchActiveGroup, leaveGroup,
     updateMyNickname,
+    updateMemberRole,
     removeMember,
     familyShareUnlockedUntil,
     unlockFamilyShare,
@@ -940,6 +943,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   // [삭제] 공간/수납처/세부위치 삭제 처리
   // ==========================================
   const handleDeleteSpace = async (id: string, name: string) => {
+    if (!canManageStructure) {
+      showToast('보관위치 삭제는 보관소 소유자만 할 수 있어요.', 2500, 'info');
+      return;
+    }
     // 1. 하위 수납처, 세부위치, 물건 검사
     const childStorages = storages.filter((st) => st.space_id === id);
     const childStorageIds = childStorages.map((st) => st.id);
@@ -973,6 +980,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const handleDeleteStorage = async (id: string, name: string) => {
+    if (!canManageStructure) {
+      showToast('보관위치 삭제는 보관소 소유자만 할 수 있어요.', 2500, 'info');
+      return;
+    }
     // 1. 하위 세부위치, 물건 검사
     const childSections = sections.filter((sec) => sec.storage_id === id);
     const childSectionIds = childSections.map((sec) => sec.id);
@@ -1002,6 +1013,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const handleDeleteSection = async (id: string, name: string) => {
+    if (!canManageStructure) {
+      showToast('보관위치 삭제는 보관소 소유자만 할 수 있어요.', 2500, 'info');
+      return;
+    }
     // 1. 하위 물건 검사
     const childItems = items.filter((item) => item.section_id === id);
     const itemCount = childItems.length;
@@ -1486,8 +1501,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           }}>
             <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: '1.45' }}>
               보관 기간(30일)이 지나면 사진과 함께 자동으로 영구 삭제됩니다.
+              {!canManageStructure && (
+                <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '3px' }}>
+                  * 영구 삭제 및 전체 비우기는 보관소 소유자만 할 수 있어요.
+                </div>
+              )}
             </div>
-            {trashedItems.length > 0 && (
+            {canManageStructure && trashedItems.length > 0 && (
               <button
                 type="button"
                 disabled={isEmptyingTrash || Boolean(trashActionId)}
@@ -1659,91 +1679,95 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={async () => {
-                          triggerHaptic('tap');
-                          try {
-                            setTrashActionId(item.id);
-                            const { relocated } = await restoreItem(item.id);
-                            triggerHaptic('success');
-                            showToast(
-                              relocated
-                                ? `✅ "${item.name}"을(를) 기본 보관 위치로 복원했어요.`
-                                : `✅ "${item.name}"을(를) 원래 위치로 복원했어요!`,
-                              2800,
-                              'success'
-                            );
-                          } catch (err: any) {
-                            showToast('복원 실패: ' + (err?.message || ''), 2800, 'error');
-                          } finally {
-                            setTrashActionId(null);
-                          }
-                        }}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          padding: '7px 10px',
-                          borderRadius: '10px',
-                          border: 'none',
-                          background: 'var(--toss-blue)',
-                          color: '#fff',
-                          fontSize: '12px',
-                          fontWeight: '700',
-                          cursor: isBusy ? 'not-allowed' : 'pointer',
-                          opacity: isBusy ? 0.6 : 1,
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        <RotateCcw size={13} />
-                        <span>복원</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        title="영구 삭제"
-                        onClick={async () => {
-                          triggerHaptic('tap');
-                          const ok = await showCustomConfirm(
-                            `"${item.name}"을(를) 영구 삭제할까요?\n영구 삭제 후에는 복원할 수 없어요.`,
-                            {
-                              title: '물건 영구 삭제',
-                              confirmText: '영구 삭제',
-                              cancelText: '취소',
-                              isDanger: true,
+                      {canEditItems && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            triggerHaptic('tap');
+                            try {
+                              setTrashActionId(item.id);
+                              const { relocated } = await restoreItem(item.id);
+                              triggerHaptic('success');
+                              showToast(
+                                relocated
+                                  ? `✅ "${item.name}"을(를) 기본 보관 위치로 복원했어요.`
+                                  : `✅ "${item.name}"을(를) 원래 위치로 복원했어요!`,
+                                2800,
+                                'success'
+                              );
+                            } catch (err: any) {
+                              showToast('복원 실패: ' + (err?.message || ''), 2800, 'error');
+                            } finally {
+                              setTrashActionId(null);
                             }
-                          );
-                          if (!ok) return;
-                          try {
-                            setTrashActionId(item.id);
-                            await permanentlyDeleteItem(item.id);
-                            triggerHaptic('success');
-                            showToast(`🗑️ "${item.name}"을(를) 영구 삭제했어요.`, 2400, 'info');
-                          } catch (err: any) {
-                            showToast('영구 삭제 실패: ' + (err?.message || ''), 2800, 'error');
-                          } finally {
-                            setTrashActionId(null);
-                          }
-                        }}
-                        style={{
-                          width: '32px',
-                          height: '32px',
-                          borderRadius: '10px',
-                          border: '1px solid var(--border-medium)',
-                          background: '#fff',
-                          color: 'var(--danger-red)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: isBusy ? 'not-allowed' : 'pointer',
-                          opacity: isBusy ? 0.6 : 1,
-                        }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                          }}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '7px 10px',
+                            borderRadius: '10px',
+                            border: 'none',
+                            background: 'var(--toss-blue)',
+                            color: '#fff',
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            cursor: isBusy ? 'not-allowed' : 'pointer',
+                            opacity: isBusy ? 0.6 : 1,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <RotateCcw size={13} />
+                          <span>복원</span>
+                        </button>
+                      )}
+
+                      {canManageStructure && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          title="영구 삭제"
+                          onClick={async () => {
+                            triggerHaptic('tap');
+                            const ok = await showCustomConfirm(
+                              `"${item.name}"을(를) 영구 삭제할까요?\n영구 삭제 후에는 복원할 수 없어요.`,
+                              {
+                                title: '물건 영구 삭제',
+                                confirmText: '영구 삭제',
+                                cancelText: '취소',
+                                isDanger: true,
+                              }
+                            );
+                            if (!ok) return;
+                            try {
+                              setTrashActionId(item.id);
+                              await permanentlyDeleteItem(item.id);
+                              triggerHaptic('success');
+                              showToast(`🗑️ "${item.name}"을(를) 영구 삭제했어요.`, 2400, 'info');
+                            } catch (err: any) {
+                              showToast('영구 삭제 실패: ' + (err?.message || ''), 2800, 'error');
+                            } finally {
+                              setTrashActionId(null);
+                            }
+                          }}
+                          style={{
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '10px',
+                            border: '1px solid var(--border-medium)',
+                            background: '#fff',
+                            color: 'var(--danger-red)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: isBusy ? 'not-allowed' : 'pointer',
+                            opacity: isBusy ? 0.6 : 1,
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -2205,6 +2229,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                             {displayedMembers.map((member) => {
                               const isMe = user && member.user_id === user.id;
                               const isOwnerRole = member.role === 'owner' || (myOwnGroup && member.user_id === myOwnGroup.owner_id);
+                              const isViewerRole = !isOwnerRole && member.role === 'viewer';
                               const canKick = !isMe && !isOwnerRole;
                               return (
                                 <div
@@ -2213,13 +2238,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                     display: 'flex',
                                     justifyContent: 'space-between',
                                     alignItems: 'center',
+                                    gap: '8px',
                                     background: '#fff',
                                     border: '1px solid var(--border-medium)',
                                     padding: '12px 14px',
                                     borderRadius: '14px'
                                   }}
                                 >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
                                     <span style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
                                       {member.user_name || '이름 없음'}
                                     </span>
@@ -2229,67 +2255,118 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                       </span>
                                     )}
                                     <span style={{
-                                      fontSize: '10px',
+                                      fontSize: '10.5px',
                                       fontWeight: '700',
-                                      padding: '1px 6px',
+                                      padding: '2px 7px',
                                       borderRadius: '6px',
-                                      background: isOwnerRole ? 'rgba(49, 130, 246, 0.1)' : '#f1f3f5',
-                                      color: isOwnerRole ? 'var(--toss-blue)' : 'var(--text-secondary)'
+                                      background: isOwnerRole
+                                        ? 'rgba(49, 130, 246, 0.1)'
+                                        : isViewerRole
+                                          ? '#f3f4f6'
+                                          : 'rgba(16, 185, 129, 0.12)',
+                                      color: isOwnerRole
+                                        ? 'var(--toss-blue)'
+                                        : isViewerRole
+                                          ? '#4b5563'
+                                          : '#047857'
                                     }}>
-                                      {isOwnerRole ? '소유자' : '멤버'}
+                                      {isOwnerRole ? '👑 소유자' : isViewerRole ? '👀 보기 전용' : '✏️ 공동 편집'}
                                     </span>
                                   </div>
 
                                   {canKick && (
-                                    <button
-                                      onClick={async () => {
-                                        const memberName = member.user_name || '해당 멤버';
-                                        const confirmed = await showCustomConfirm(
-                                          `"${memberName}" 님을 내 보관소에서 내보내시겠습니까?\n\n※ 내보낸 멤버는 내 보관소의 실시간 동기화 권한이 즉시 해제되며 개인 보관소로 복귀합니다.`,
-                                          {
-                                            title: '멤버 내보내기',
-                                            confirmText: '내보내기',
-                                            cancelText: '취소',
-                                            isDanger: true,
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                                      <button
+                                        type="button"
+                                        disabled={isSyncing}
+                                        onClick={async () => {
+                                          const memberName = member.user_name || '해당 멤버';
+                                          const nextRole: 'editor' | 'viewer' = isViewerRole ? 'editor' : 'viewer';
+                                          const nextLabel = nextRole === 'viewer' ? '보기 전용' : '공동 편집';
+                                          triggerHaptic('tap');
+                                          try {
+                                            setIsSyncing(true);
+                                            await updateMemberRole(myOwnGroup.id, member.user_id || member.id, nextRole);
+                                            const updated = await dbService.groups.listMembers(myOwnGroup.id);
+                                            setOwnerGroupMembers(updated);
+                                            triggerHaptic('success');
+                                            showToast(`"${memberName}" 님의 권한을 '${nextLabel}'으로 변경했어요.`, 2600, 'success');
+                                          } catch (err: any) {
+                                            if (err?.message?.includes('RLS') || err?.message?.includes('정책')) {
+                                              setIsRlsHelpOpen(true);
+                                            } else {
+                                              showToast('권한 변경 실패: ' + (err?.message || ''), 3000, 'warning');
+                                            }
+                                          } finally {
+                                            setIsSyncing(false);
                                           }
-                                        );
-                                        if (!confirmed) return;
+                                        }}
+                                        style={{
+                                          padding: '6px 9px',
+                                          borderRadius: '10px',
+                                          border: '1px solid var(--border-medium)',
+                                          background: isViewerRole ? 'rgba(49, 130, 246, 0.08)' : '#f8f9fa',
+                                          color: isViewerRole ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                                          fontSize: '12px',
+                                          fontWeight: '700',
+                                          cursor: isSyncing ? 'not-allowed' : 'pointer',
+                                          whiteSpace: 'nowrap',
+                                        }}
+                                        title={isViewerRole ? '공동 편집 권한 허용' : '보기 전용으로 제한'}
+                                      >
+                                        {isViewerRole ? '편집 허용' : '보기 전용'}
+                                      </button>
+                                      <button
+                                        onClick={async () => {
+                                          const memberName = member.user_name || '해당 멤버';
+                                          const confirmed = await showCustomConfirm(
+                                            `"${memberName}" 님을 내 보관소에서 내보내시겠습니까?\n\n※ 내보낸 멤버는 내 보관소의 실시간 동기화 권한이 즉시 해제되며 개인 보관소로 복귀합니다.`,
+                                            {
+                                              title: '멤버 내보내기',
+                                              confirmText: '내보내기',
+                                              cancelText: '취소',
+                                              isDanger: true,
+                                            }
+                                          );
+                                          if (!confirmed) return;
 
-                                        try {
-                                          setIsSyncing(true);
-                                          await removeMember(myOwnGroup.id, member.user_id || member.id);
-                                          showToast(`"${memberName}" 님이 내 보관소에서 내보내졌습니다.`, 3000, 'info');
-                                          const updated = await dbService.groups.listMembers(myOwnGroup.id);
-                                          setOwnerGroupMembers(updated);
-                                        } catch (err: any) {
-                                          if (err?.message?.includes('RLS') || err?.message?.includes('정책')) {
-                                            setIsRlsHelpOpen(true);
-                                          } else {
-                                            showToast('멤버 삭제 실패: ' + err.message, 3000, 'warning');
+                                          try {
+                                            setIsSyncing(true);
+                                            await removeMember(myOwnGroup.id, member.user_id || member.id);
+                                            showToast(`"${memberName}" 님이 내 보관소에서 내보내졌습니다.`, 3000, 'info');
+                                            const updated = await dbService.groups.listMembers(myOwnGroup.id);
+                                            setOwnerGroupMembers(updated);
+                                          } catch (err: any) {
+                                            if (err?.message?.includes('RLS') || err?.message?.includes('정책')) {
+                                              setIsRlsHelpOpen(true);
+                                            } else {
+                                              showToast('멤버 삭제 실패: ' + err.message, 3000, 'warning');
+                                            }
+                                          } finally {
+                                            setIsSyncing(false);
                                           }
-                                        } finally {
-                                          setIsSyncing(false);
-                                        }
-                                      }}
-                                      disabled={isSyncing}
-                                      style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '4px',
-                                        border: '1px solid #ffd1d1',
-                                        background: '#fff2f2',
-                                        color: 'var(--accent-red)',
-                                        padding: '6px 12px',
-                                        borderRadius: '10px',
-                                        fontSize: '12.5px',
-                                        fontWeight: '700',
-                                        cursor: 'pointer',
-                                        transition: 'all var(--transition-fast)'
-                                      }}
-                                      title="멤버 내보내기"
-                                    >
-                                      <UserX size={14} /> 내보내기
-                                    </button>
+                                        }}
+                                        disabled={isSyncing}
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          gap: '4px',
+                                          border: '1px solid #ffd1d1',
+                                          background: '#fff2f2',
+                                          color: 'var(--accent-red)',
+                                          padding: '6px 10px',
+                                          borderRadius: '10px',
+                                          fontSize: '12px',
+                                          fontWeight: '700',
+                                          cursor: 'pointer',
+                                          transition: 'all var(--transition-fast)',
+                                          whiteSpace: 'nowrap',
+                                        }}
+                                        title="멤버 내보내기"
+                                      >
+                                        <UserX size={13} /> 내보내기
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
                               );

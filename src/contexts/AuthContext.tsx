@@ -26,11 +26,15 @@ interface AuthContextType {
   refreshRequests: () => Promise<void>;
   refreshGroups: () => Promise<Group[]>;
   updateMyNickname: (name: string) => Promise<void>;
+  updateMemberRole: (groupId: string, targetUserId: string, role: 'editor' | 'viewer') => Promise<void>;
   removeMember: (groupId: string, targetUserId: string) => Promise<void>;
   familyShareUnlockedUntil: string | null;
   unlockFamilyShare: () => Promise<void>;
   disableFamilyShare: () => Promise<void>;
   isOwner: boolean;
+  myRole: 'owner' | 'editor' | 'viewer';
+  canEditItems: boolean;
+  canManageStructure: boolean;
   restoreByRecoveryCode: (code: string) => Promise<Group>;
 }
 
@@ -666,8 +670,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const updateMemberRole = async (groupId: string, targetUserId: string, role: 'editor' | 'viewer') => {
+    try {
+      setAuthError(null);
+      await dbService.groups.updateMemberRole(groupId, targetUserId, role);
+      if (activeGroupRef.current?.id === groupId) {
+        await refreshActiveGroupMembers(groupId);
+      }
+    } catch (error: any) {
+      console.error('Failed to update member role:', error);
+      setAuthError(error.message || String(error));
+      throw error;
+    }
+  };
+
   const myMembership = activeGroupMembers.find(m => m.user_id === user?.id);
-  const isOwner = !!(activeGroup && user && (activeGroup.owner_id === user.id || myMembership?.role === 'owner'));
+  const isOwner = !!(activeGroup && user && (activeGroup.owner_id === user.id || activeGroup.my_role === 'owner' || myMembership?.role === 'owner'));
+  const resolvedRole = myMembership?.role || activeGroup?.my_role;
+  const myRole: 'owner' | 'editor' | 'viewer' = isOwner
+    ? 'owner'
+    : (resolvedRole === 'viewer' ? 'viewer' : 'editor');
+  const canEditItems = myRole === 'owner' || myRole === 'editor';
+  const canManageStructure = myRole === 'owner';
 
   const restoreByRecoveryCode = async (code: string): Promise<Group> => {
     try {
@@ -718,6 +742,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         generateInviteCode,
         loadActiveInviteCode,
         isOwner,
+        myRole,
+        canEditItems,
+        canManageStructure,
         restoreByRecoveryCode,
         submitJoinRequest,
         cancelJoinRequest,
@@ -728,6 +755,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         refreshRequests,
         refreshGroups,
         updateMyNickname,
+        updateMemberRole,
         removeMember,
         familyShareUnlockedUntil,
         unlockFamilyShare,

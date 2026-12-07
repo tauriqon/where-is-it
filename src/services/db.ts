@@ -1149,6 +1149,34 @@ export const dbService = {
       }
     },
 
+    updateMemberRole: async (
+      groupId: string,
+      targetUserId: string,
+      role: 'editor' | 'viewer'
+    ): Promise<void> => {
+      if (isSupabaseConfigured && supabase) {
+        const { data, error } = await supabase
+          .from('group_members')
+          .update({ role })
+          .eq('group_id', groupId)
+          .eq('user_id', targetUserId)
+          .select();
+
+        if (error) throw error;
+        if (!data || data.length === 0) {
+          throw new Error('권한 변경에 실패했습니다. Supabase RLS 정책(group_members_update)을 확인해 주세요.');
+        }
+      } else {
+        const mockMembers = getLocal<GroupMember[]>('wii_mock_group_members', []);
+        mockMembers.forEach(m => {
+          if (m.group_id === groupId && m.user_id === targetUserId) {
+            m.role = role;
+          }
+        });
+        setLocal('wii_mock_group_members', mockMembers);
+      }
+    },
+
     removeMember: async (groupId: string, targetUserId: string): Promise<void> => {
       if (isSupabaseConfigured && supabase) {
         const { data: { session } } = await supabase.auth.getSession();
