@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Camera, Plus, X, Tag, Loader2, Check, ChevronDown, ChevronUp, ChevronRight, Sparkles, AlertCircle } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
+import BottomSheet from './BottomSheet';
 import EditLocationPicker from './EditLocationPicker';
 import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
@@ -117,6 +118,7 @@ export const AddTab: React.FC<AddTabProps> = ({
     selected: boolean;
     croppedFile?: File | null;
     croppedPreview?: string | null;
+    useSharedOverride?: boolean;
   };
   const [addMode, setAddMode] = useState<'single' | 'multi'>('single');
   const [multiImageFile, setMultiImageFile] = useState<File | null>(null);
@@ -125,6 +127,7 @@ export const AddTab: React.FC<AddTabProps> = ({
   const [multiCandidates, setMultiCandidates] = useState<MultiDraftItem[]>([]);
   const [multiPhotoMode, setMultiPhotoMode] = useState<'crop' | 'shared' | 'none'>('crop');
   const [isSavingMulti, setIsSavingMulti] = useState(false);
+  const [previewMultiCandidateId, setPreviewMultiCandidateId] = useState<string | null>(null);
 
   // 마지막 사용 위치 로컬스토리지 헬퍼
   const getLastUsedLocation = () => {
@@ -829,11 +832,11 @@ export const AddTab: React.FC<AddTabProps> = ({
       setIsSavingMulti(true);
       let sharedImageUrl: string | undefined;
 
-      // 전체 사진 공유 모드이거나, 크롭 모드에서 일부 항목에 크롭 이미지가 없을 때 1회만 업로드
+      // 전체 사진 공유 모드이거나, 크롭 모드에서 일부 항목에 크롭 이미지가 없거나 전체 사진 오버라이드일 때 1회만 업로드
       const needsSharedUpload =
         Boolean(multiImageFile) &&
         (multiPhotoMode === 'shared' ||
-          (multiPhotoMode === 'crop' && targets.some(t => !t.croppedFile)));
+          (multiPhotoMode === 'crop' && targets.some(t => !t.croppedFile || t.useSharedOverride)));
 
       if (needsSharedUpload && multiImageFile) {
         sharedImageUrl = await uploadImage(multiImageFile);
@@ -843,7 +846,7 @@ export const AddTab: React.FC<AddTabProps> = ({
       const resolvedImageUrls = await Promise.all(
         targets.map(async (candidate) => {
           if (multiPhotoMode === 'none') return undefined;
-          if (multiPhotoMode === 'crop' && candidate.croppedFile) {
+          if (multiPhotoMode === 'crop' && candidate.croppedFile && !candidate.useSharedOverride) {
             try {
               return await uploadImage(candidate.croppedFile);
             } catch (cropUploadErr) {
@@ -1444,11 +1447,11 @@ export const AddTab: React.FC<AddTabProps> = ({
               flexDirection: 'column',
               gap: '10px',
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
-                  인식된 물건 {multiCandidates.length > 0 ? `(${selectedMultiCount}/${multiCandidates.length} 선택)` : ''}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                  인식된 물건 {multiCandidates.length > 0 ? `(${selectedMultiCount}/${multiCandidates.length})` : ''}
                 </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
                   {hasMultiDraft && (
                     <button
                       type="button"
@@ -1458,7 +1461,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                         setMultiImagePreview(null);
                         setMultiCandidates([]);
                       }}
-                      style={{ background: 'none', border: 'none', borderRadius: '8px', padding: '4px 6px', fontSize: '11.5px', fontWeight: '600', color: 'var(--text-tertiary)', cursor: 'pointer' }}
+                      style={{ background: 'none', border: 'none', borderRadius: '8px', padding: '4px 5px', fontSize: '11.5px', fontWeight: '600', color: 'var(--text-tertiary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
                     >
                       초기화
                     </button>
@@ -1470,7 +1473,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                         const allSelected = multiCandidates.every(c => c.selected);
                         setMultiCandidates(prev => prev.map(c => ({ ...c, selected: !allSelected })));
                       }}
-                      style={{ background: '#f3f4f6', border: 'none', borderRadius: '8px', padding: '4px 8px', fontSize: '11.5px', fontWeight: '700', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                      style={{ background: '#f3f4f6', border: 'none', borderRadius: '8px', padding: '4px 8px', fontSize: '11.5px', fontWeight: '700', color: 'var(--text-secondary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
                     >
                       {multiCandidates.every(c => c.selected) ? '전체 해제' : '전체 선택'}
                     </button>
@@ -1484,9 +1487,9 @@ export const AddTab: React.FC<AddTabProps> = ({
                         { id: `multi-manual-${Date.now()}`, name: '', quantity: 1, tags: [], selected: true }
                       ]);
                     }}
-                    style={{ background: 'rgba(49, 130, 246, 0.08)', border: 'none', borderRadius: '8px', padding: '4px 8px', fontSize: '11.5px', fontWeight: '700', color: 'var(--toss-blue)', cursor: 'pointer' }}
+                    style={{ background: 'rgba(49, 130, 246, 0.08)', border: 'none', borderRadius: '8px', padding: '4px 8px', fontSize: '11.5px', fontWeight: '700', color: 'var(--toss-blue)', cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
-                    + 항목 추가
+                    + 추가
                   </button>
                 </div>
               </div>
@@ -1532,11 +1535,16 @@ export const AddTab: React.FC<AddTabProps> = ({
                             style={{ width: '17px', height: '17px', accentColor: 'var(--toss-blue)', flexShrink: 0, cursor: 'pointer' }}
                           />
                           {multiPhotoMode !== 'none' && (
-                            (multiPhotoMode === 'crop' && cand.croppedPreview) || multiImagePreview
+                            (multiPhotoMode === 'crop' && !cand.useSharedOverride && cand.croppedPreview) || multiImagePreview
                           ) && (
                             <img
-                              src={(multiPhotoMode === 'crop' && cand.croppedPreview) ? cand.croppedPreview : (multiImagePreview || '')}
+                              src={(multiPhotoMode === 'crop' && !cand.useSharedOverride && cand.croppedPreview) ? cand.croppedPreview : (multiImagePreview || '')}
                               alt={cand.name || 'item'}
+                              onClick={() => {
+                                triggerHaptic('tap');
+                                setPreviewMultiCandidateId(cand.id);
+                              }}
+                              title="탭하여 사진 크게 보기"
                               style={{
                                 width: '38px',
                                 height: '38px',
@@ -1544,7 +1552,8 @@ export const AddTab: React.FC<AddTabProps> = ({
                                 objectFit: 'cover',
                                 flexShrink: 0,
                                 background: '#f3f4f6',
-                                border: '1px solid var(--border-light)',
+                                border: '1px solid var(--border-medium)',
+                                cursor: 'pointer',
                               }}
                             />
                           )}
@@ -2284,6 +2293,82 @@ export const AddTab: React.FC<AddTabProps> = ({
             : '사진을 등록하면 AI가 물건 이름과 태그를 스마트하게 자동 입력해 드려요'
         }
       />
+
+      {/* [Phase 3 Step 4] 다중 인식 물건 사진 크게 보기 바텀시트 */}
+      <BottomSheet
+        isOpen={Boolean(previewMultiCandidateId)}
+        onClose={() => setPreviewMultiCandidateId(null)}
+        title={(() => {
+          const target = multiCandidates.find(c => c.id === previewMultiCandidateId);
+          return `${target?.name?.trim() || '인식된 물건'} 사진 미리보기`;
+        })()}
+        autoHeight
+      >
+        {(() => {
+          const target = multiCandidates.find(c => c.id === previewMultiCandidateId);
+          if (!target) return null;
+          const isShowingCrop = Boolean(multiPhotoMode === 'crop' && !target.useSharedOverride && target.croppedPreview);
+          const displayUrl = isShowingCrop ? (target.croppedPreview || '') : (multiImagePreview || '');
+          const canToggleCrop = Boolean(multiPhotoMode === 'crop' && target.croppedPreview && multiImagePreview);
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '4px 0 12px 0' }}>
+              <div style={{
+                width: '100%',
+                borderRadius: '14px',
+                overflow: 'hidden',
+                background: '#f8f9fa',
+                border: '1px solid var(--border-medium)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: '220px',
+                maxHeight: '360px',
+              }}>
+                {displayUrl ? (
+                  <img
+                    src={displayUrl}
+                    alt={target.name || 'preview'}
+                    style={{ width: '100%', maxHeight: '360px', objectFit: 'contain' }}
+                  />
+                ) : (
+                  <span style={{ fontSize: '13px', color: 'var(--text-tertiary)' }}>미리보기 이미지가 없어요.</span>
+                )}
+              </div>
+
+              <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
+                {isShowingCrop ? '✂️ AI가 자동으로 추출한 개별 사진이에요' : '🖼️ 서랍 전체 사진이 이 물건에 저장돼요'}
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px' }}>
+                {canToggleCrop && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setMultiCandidates(prev =>
+                        prev.map(c => c.id === target.id ? { ...c, useSharedOverride: !c.useSharedOverride } : c)
+                      );
+                    }}
+                    className="btn-secondary"
+                    style={{ flex: 1.4, minHeight: '44px', height: 'auto', fontSize: '13.5px', fontWeight: '700' }}
+                  >
+                    {isShowingCrop ? '전체 사진으로 변경' : '크롭 사진 다시 사용'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPreviewMultiCandidateId(null)}
+                  className="btn-primary"
+                  style={{ flex: 1, minHeight: '44px', height: 'auto', fontSize: '14px', fontWeight: '700' }}
+                >
+                  확인
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </BottomSheet>
     </div>
   );
 };
