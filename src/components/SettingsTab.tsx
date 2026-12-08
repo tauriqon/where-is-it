@@ -333,6 +333,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [isResetConfirmSheetOpen, setIsResetConfirmSheetOpen] = useState(false);
   const [resetNicknameInput, setResetNicknameInput] = useState('');
 
+  // 가족 멤버 권한 설정 바텀시트 대상
+  const [roleEditTarget, setRoleEditTarget] = useState<GroupMember | null>(null);
+
   const handleExecuteResetConfirm = () => {
     const targetNickname = (myNickname || '소유자').trim();
     const inputNickname = resetNicknameInput.trim();
@@ -2207,28 +2210,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                               const isOwnerRole = member.role === 'owner' || (myOwnGroup && member.user_id === myOwnGroup.owner_id);
                               const isViewerRole = !isOwnerRole && member.role === 'viewer';
                               const canKick = !isMe && !isOwnerRole;
-                              const handleSelectRole = async (nextRole: 'editor' | 'viewer') => {
-                                if (isSyncing) return;
-                                if ((nextRole === 'viewer' && isViewerRole) || (nextRole === 'editor' && !isViewerRole)) {
-                                  return;
-                                }
-                                const memberName = member.user_name || '해당 멤버';
-                                const nextLabel = nextRole === 'viewer' ? '보기 전용' : '공동 편집';
-                                triggerHaptic('tap');
-                                try {
-                                  setIsSyncing(true);
-                                  await updateMemberRole(myOwnGroup.id, member.user_id || member.id, nextRole);
-                                  const updated = await dbService.groups.listMembers(myOwnGroup.id);
-                                  setOwnerGroupMembers(updated);
-                                  triggerHaptic('success');
-                                  showToast(`"${memberName}" 님의 권한을 '${nextLabel}'으로 변경했어요.`, 2600, 'success');
-                                } catch (err: any) {
-                                  console.error('[Role] Failed to update member role:', err);
-                                  showToast('권한 변경에 실패했어요. 잠시 후 다시 시도해 주세요.', 2800, 'warning');
-                                } finally {
-                                  setIsSyncing(false);
-                                }
-                              };
 
                               return (
                                 <div
@@ -2236,14 +2217,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                   style={{
                                     display: 'flex',
                                     flexDirection: 'column',
-                                    gap: canKick ? '10px' : '0px',
+                                    gap: canKick ? '8px' : '0px',
                                     background: '#fff',
                                     border: '1px solid var(--border-medium)',
                                     padding: '12px 14px',
                                     borderRadius: '14px'
                                   }}
                                 >
-                                  {/* 상단: 이름 + (소유자 배지 또는 내보내기 버튼) */}
+                                  {/* 상단: 이름 + 현재 권한 배지 | [권한 설정] [내보내기] */}
                                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
                                       <span style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
@@ -2254,148 +2235,114 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                           나
                                         </span>
                                       )}
-                                      {isOwnerRole && (
-                                        <span style={{
-                                          fontSize: '10.5px',
-                                          fontWeight: '700',
-                                          padding: '2px 7px',
-                                          borderRadius: '6px',
-                                          background: 'rgba(49, 130, 246, 0.1)',
-                                          color: 'var(--toss-blue)'
-                                        }}>
-                                          👑 소유자
-                                        </span>
-                                      )}
+                                      <span style={{
+                                        fontSize: '10.5px',
+                                        fontWeight: '700',
+                                        padding: '2px 7px',
+                                        borderRadius: '6px',
+                                        background: isOwnerRole
+                                          ? 'rgba(49, 130, 246, 0.1)'
+                                          : isViewerRole
+                                            ? '#f3f4f6'
+                                            : 'rgba(16, 185, 129, 0.12)',
+                                        color: isOwnerRole
+                                          ? 'var(--toss-blue)'
+                                          : isViewerRole
+                                            ? '#4b5563'
+                                            : '#047857'
+                                      }}>
+                                        {isOwnerRole ? '👑 소유자' : isViewerRole ? '👀 보기 전용' : '✏️ 공동 편집'}
+                                      </span>
                                     </div>
 
                                     {canKick && (
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
-                                          const memberName = member.user_name || '해당 멤버';
-                                          const confirmed = await showCustomConfirm(
-                                            `"${memberName}" 님을 내 보관소에서 내보내시겠습니까?\n\n※ 내보낸 멤버는 내 보관소의 실시간 동기화 권한이 즉시 해제되며 개인 보관소로 복귀합니다.`,
-                                            {
-                                              title: '멤버 내보내기',
-                                              confirmText: '내보내기',
-                                              cancelText: '취소',
-                                              isDanger: true,
-                                            }
-                                          );
-                                          if (!confirmed) return;
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                                        <button
+                                          type="button"
+                                          disabled={isSyncing}
+                                          onClick={() => {
+                                            triggerHaptic('tap');
+                                            setRoleEditTarget(member);
+                                          }}
+                                          style={{
+                                            padding: '6px 10px',
+                                            borderRadius: '10px',
+                                            border: '1px solid rgba(49, 130, 246, 0.22)',
+                                            background: 'rgba(49, 130, 246, 0.07)',
+                                            color: 'var(--toss-blue)',
+                                            fontSize: '12px',
+                                            fontWeight: '700',
+                                            cursor: isSyncing ? 'not-allowed' : 'pointer',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          title="멤버 권한 설정"
+                                        >
+                                          권한 설정
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            const memberName = member.user_name || '해당 멤버';
+                                            const confirmed = await showCustomConfirm(
+                                              `"${memberName}" 님을 내 보관소에서 내보내시겠습니까?\n\n※ 내보낸 멤버는 내 보관소의 실시간 동기화 권한이 즉시 해제되며 개인 보관소로 복귀합니다.`,
+                                              {
+                                                title: '멤버 내보내기',
+                                                confirmText: '내보내기',
+                                                cancelText: '취소',
+                                                isDanger: true,
+                                              }
+                                            );
+                                            if (!confirmed) return;
 
-                                          try {
-                                            setIsSyncing(true);
-                                            await removeMember(myOwnGroup.id, member.user_id || member.id);
-                                            showToast(`"${memberName}" 님이 내 보관소에서 내보내졌습니다.`, 3000, 'info');
-                                            const updated = await dbService.groups.listMembers(myOwnGroup.id);
-                                            setOwnerGroupMembers(updated);
-                                          } catch (err: any) {
-                                            console.error('[Member] Failed to remove member:', err);
-                                            showToast('멤버 내보내기에 실패했어요. 잠시 후 다시 시도해 주세요.', 2800, 'warning');
-                                          } finally {
-                                            setIsSyncing(false);
-                                          }
-                                        }}
-                                        disabled={isSyncing}
-                                        style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          gap: '4px',
-                                          border: '1px solid #ffd1d1',
-                                          background: '#fff2f2',
-                                          color: 'var(--accent-red)',
-                                          padding: '5px 10px',
-                                          borderRadius: '9px',
-                                          fontSize: '12px',
-                                          fontWeight: '700',
-                                          cursor: isSyncing ? 'not-allowed' : 'pointer',
-                                          transition: 'all var(--transition-fast)',
-                                          whiteSpace: 'nowrap',
-                                          flexShrink: 0,
-                                        }}
-                                        title="멤버 내보내기"
-                                      >
-                                        <UserX size={13} /> 내보내기
-                                      </button>
+                                            try {
+                                              setIsSyncing(true);
+                                              await removeMember(myOwnGroup.id, member.user_id || member.id);
+                                              showToast(`"${memberName}" 님이 내 보관소에서 내보내졌습니다.`, 3000, 'info');
+                                              const updated = await dbService.groups.listMembers(myOwnGroup.id);
+                                              setOwnerGroupMembers(updated);
+                                            } catch (err: any) {
+                                              console.error('[Member] Failed to remove member:', err);
+                                              showToast('멤버 내보내기에 실패했어요. 잠시 후 다시 시도해 주세요.', 2800, 'warning');
+                                            } finally {
+                                              setIsSyncing(false);
+                                            }
+                                          }}
+                                          disabled={isSyncing}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '4px',
+                                            border: '1px solid #ffd1d1',
+                                            background: '#fff2f2',
+                                            color: 'var(--accent-red)',
+                                            padding: '6px 10px',
+                                            borderRadius: '10px',
+                                            fontSize: '12px',
+                                            fontWeight: '700',
+                                            cursor: isSyncing ? 'not-allowed' : 'pointer',
+                                            transition: 'all var(--transition-fast)',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          title="멤버 내보내기"
+                                        >
+                                          <UserX size={13} /> 내보내기
+                                        </button>
+                                      </div>
                                     )}
                                   </div>
 
-                                  {/* 하단: 멤버 권한 2단 세그먼트 토글 & 1줄 설명 */}
+                                  {/* 하단: 현재 권한 범위 1줄 설명 */}
                                   {canKick && (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                      <div
-                                        role="radiogroup"
-                                        aria-label="멤버 권한 선택"
-                                        style={{
-                                          display: 'grid',
-                                          gridTemplateColumns: '1fr 1fr',
-                                          gap: '4px',
-                                          background: '#f2f4f6',
-                                          padding: '3px',
-                                          borderRadius: '11px',
-                                        }}
-                                      >
-                                        <button
-                                          type="button"
-                                          role="radio"
-                                          aria-checked={isViewerRole}
-                                          disabled={isSyncing}
-                                          onClick={() => handleSelectRole('viewer')}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            gap: '5px',
-                                            padding: '7px 8px',
-                                            borderRadius: '8px',
-                                            border: isViewerRole ? '1px solid rgba(25, 31, 40, 0.12)' : '1px solid transparent',
-                                            background: isViewerRole ? '#ffffff' : 'transparent',
-                                            color: isViewerRole ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                                            boxShadow: isViewerRole ? '0 1px 3px rgba(0, 0, 0, 0.08)' : 'none',
-                                            fontSize: '12.5px',
-                                            fontWeight: isViewerRole ? '700' : '600',
-                                            cursor: isSyncing ? 'not-allowed' : 'pointer',
-                                            transition: 'all 0.15s ease',
-                                          }}
-                                        >
-                                          {isViewerRole && <Check size={13} strokeWidth={2.8} />}
-                                          <span>👀 보기 전용</span>
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          role="radio"
-                                          aria-checked={!isViewerRole}
-                                          disabled={isSyncing}
-                                          onClick={() => handleSelectRole('editor')}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            gap: '5px',
-                                            padding: '7px 8px',
-                                            borderRadius: '8px',
-                                            border: !isViewerRole ? '1px solid rgba(49, 130, 246, 0.28)' : '1px solid transparent',
-                                            background: !isViewerRole ? '#ffffff' : 'transparent',
-                                            color: !isViewerRole ? 'var(--toss-blue)' : 'var(--text-tertiary)',
-                                            boxShadow: !isViewerRole ? '0 1px 3px rgba(49, 130, 246, 0.12)' : 'none',
-                                            fontSize: '12.5px',
-                                            fontWeight: !isViewerRole ? '700' : '600',
-                                            cursor: isSyncing ? 'not-allowed' : 'pointer',
-                                            transition: 'all 0.15s ease',
-                                          }}
-                                        >
-                                          {!isViewerRole && <Check size={13} strokeWidth={2.8} />}
-                                          <span>✏️ 공동 편집</span>
-                                        </button>
-                                      </div>
-
-                                      <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', paddingLeft: '2px', lineHeight: '1.4' }}>
-                                        {isViewerRole
-                                          ? '• 물건 조회·검색만 가능해요 (등록·수정·삭제 불가)'
-                                          : '• 물건 등록·수정·삭제 가능 (위치 삭제·영구 비우기는 소유자만)'}
-                                      </div>
+                                    <div style={{
+                                      fontSize: '11.5px',
+                                      color: 'var(--text-tertiary)',
+                                      lineHeight: '1.4',
+                                      paddingTop: '6px',
+                                      borderTop: '1px dashed var(--border-light)',
+                                    }}>
+                                      {isViewerRole
+                                        ? '• 물건 조회·검색만 가능해요 (등록·수정·삭제 불가)'
+                                        : '• 물건 등록·수정·삭제 가능 (위치 삭제·영구 비우기는 소유자만)'}
                                     </div>
                                   )}
                                 </div>
@@ -5082,6 +5029,130 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </button>
           </div>
         </div>
+      </BottomSheet>
+
+      {/* 가족 멤버 권한 설정 바텀시트 */}
+      <BottomSheet
+        isOpen={Boolean(roleEditTarget)}
+        onClose={() => setRoleEditTarget(null)}
+        title={`${roleEditTarget?.user_name || '멤버'} 님 권한 설정`}
+        autoHeight
+      >
+        {roleEditTarget && myOwnGroup && (() => {
+          const isCurrentViewer = roleEditTarget.role === 'viewer';
+          const handlePickRole = async (nextRole: 'viewer' | 'editor') => {
+            if (isSyncing) return;
+            const memberName = roleEditTarget.user_name || '해당 멤버';
+            const nextLabel = nextRole === 'viewer' ? '보기 전용' : '공동 편집';
+            if ((nextRole === 'viewer' && isCurrentViewer) || (nextRole === 'editor' && !isCurrentViewer)) {
+              setRoleEditTarget(null);
+              return;
+            }
+            triggerHaptic('tap');
+            try {
+              setIsSyncing(true);
+              await updateMemberRole(myOwnGroup.id, roleEditTarget.user_id || roleEditTarget.id, nextRole);
+              const updated = await dbService.groups.listMembers(myOwnGroup.id);
+              setOwnerGroupMembers(updated);
+              setRoleEditTarget(null);
+              triggerHaptic('success');
+              showToast(`"${memberName}" 님의 권한을 '${nextLabel}'으로 변경했어요.`, 2600, 'success');
+            } catch (err: any) {
+              console.error('[Role] Failed to update member role:', err);
+              showToast('권한 변경에 실패했어요. 잠시 후 다시 시도해 주세요.', 2800, 'warning');
+            } finally {
+              setIsSyncing(false);
+            }
+          };
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '4px 0 12px 0' }}>
+              <button
+                type="button"
+                disabled={isSyncing}
+                onClick={() => handlePickRole('viewer')}
+                style={{
+                  textAlign: 'left',
+                  padding: '14px 16px',
+                  borderRadius: '14px',
+                  border: isCurrentViewer ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
+                  background: isCurrentViewer ? 'rgba(49, 130, 246, 0.05)' : '#fff',
+                  cursor: isSyncing ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <span style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                    👀 보기 전용
+                  </span>
+                  <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                    물건 조회·검색만 가능해요 (등록·수정·삭제 불가)
+                  </span>
+                </div>
+                {isCurrentViewer && (
+                  <div style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    background: 'var(--toss-blue)',
+                    color: '#fff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}>
+                    <Check size={14} strokeWidth={2.8} />
+                  </div>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={isSyncing}
+                onClick={() => handlePickRole('editor')}
+                style={{
+                  textAlign: 'left',
+                  padding: '14px 16px',
+                  borderRadius: '14px',
+                  border: !isCurrentViewer ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
+                  background: !isCurrentViewer ? 'rgba(49, 130, 246, 0.05)' : '#fff',
+                  cursor: isSyncing ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <span style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                    ✏️ 공동 편집
+                  </span>
+                  <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                    물건 등록·수정·삭제 가능 (위치 삭제·영구 비우기는 소유자만)
+                  </span>
+                </div>
+                {!isCurrentViewer && (
+                  <div style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    background: 'var(--toss-blue)',
+                    color: '#fff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}>
+                    <Check size={14} strokeWidth={2.8} />
+                  </div>
+                )}
+              </button>
+            </div>
+          );
+        })()}
       </BottomSheet>
     </div>
   );
