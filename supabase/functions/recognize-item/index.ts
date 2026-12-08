@@ -24,13 +24,6 @@ const CANDIDATE_MODELS = [
   'gemini-3.5-flash',
   'gemini-3.8-flash',
 ];
-// 다중 인식 + 바운딩 박스(box_2d)는 좌표 정밀도가 높은 flash 계열 우선 사용
-const MULTI_CANDIDATE_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
-];
 
 // Supabase Secrets('AI_DAILY_LIMIT') 기반 중앙 일일 한도 (미설정 시 기본 50회 / 3초 버스트 쿨다운)
 const DEFAULT_DAILY_LIMIT = 50;
@@ -176,6 +169,20 @@ const parseAndSanitizeMultiResponse = (
     : (parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).items)
         ? ((parsed as Record<string, unknown>).items as unknown[])
         : []);
+
+  // JSON이 출력 토큰 한도 등으로 중간에 잘린 경우, 완성된 개별 { ... } 객체만 부분 복구
+  if (rawList.length === 0) {
+    const objectMatches = rawText.match(/\{[^{}]*"name"\s*:[^{}]*\}/g);
+    if (objectMatches && objectMatches.length > 0) {
+      for (const chunk of objectMatches) {
+        try {
+          rawList.push(JSON.parse(chunk));
+        } catch {
+          // ignore malformed fragment
+        }
+      }
+    }
+  }
 
   const seenNames = new Set<string>();
   const sanitized: Array<{ name: string; quantity: number; tags: string[]; box_2d: [number, number, number, number] | null }> = [];
@@ -387,16 +394,15 @@ ${existingTagsHint}
       ],
       generationConfig: {
         temperature: 0.2,
-        maxOutputTokens: mode === 'multi' ? 1200 : 400,
+        maxOutputTokens: mode === 'multi' ? 2048 : 400,
         responseMimeType: 'application/json',
       },
     };
 
     let geminiData: Record<string, unknown> | null = null;
     let usedModel: string | null = null;
-    const modelsToTry = mode === 'multi' ? MULTI_CANDIDATE_MODELS : CANDIDATE_MODELS;
 
-    for (const modelName of modelsToTry) {
+    for (const modelName of CANDIDATE_MODELS) {
       try {
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,

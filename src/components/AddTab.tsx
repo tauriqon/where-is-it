@@ -796,6 +796,9 @@ export const AddTab: React.FC<AddTabProps> = ({
           3000,
           'success'
         );
+      } else if (result === null) {
+        setMultiCandidates([]);
+        showToast('AI 분석 응답이 지연되었어요. 잠시 후 다시 시도해 주세요.', 3000, 'warning');
       } else {
         setMultiCandidates([]);
         showToast('사진에서 개별 물건을 찾지 못했어요. 더 가까이 찍거나 직접 추가해 주세요.', 3000, 'info');
