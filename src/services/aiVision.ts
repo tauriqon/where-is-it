@@ -23,6 +23,7 @@ export interface AiMultiItemCandidate {
   name: string;
   quantity: number;
   tags: string[];
+  box_2d?: [number, number, number, number] | null;
 }
 
 export interface AiMultiRecognitionResult {
@@ -363,6 +364,19 @@ export const recognizeMultipleItems = async (
         .filter((entry: any) => entry && typeof entry.name === 'string' && entry.name.trim().length > 0)
         .map((entry: any) => {
           const qty = typeof entry.quantity === 'number' ? entry.quantity : parseInt(String(entry.quantity ?? '1'), 10);
+          let box2d: [number, number, number, number] | null = null;
+          if (Array.isArray(entry.box_2d) && entry.box_2d.length === 4) {
+            const nums = entry.box_2d.map((n: unknown) => Math.round(Number(n)));
+            if (nums.every((n: number) => Number.isFinite(n))) {
+              const ymin = Math.max(0, Math.min(1000, nums[0]));
+              const xmin = Math.max(0, Math.min(1000, nums[1]));
+              const ymax = Math.max(0, Math.min(1000, nums[2]));
+              const xmax = Math.max(0, Math.min(1000, nums[3]));
+              if (ymax - ymin >= 30 && xmax - xmin >= 30) {
+                box2d = [ymin, xmin, ymax, xmax];
+              }
+            }
+          }
           return {
             name: String(entry.name).trim().slice(0, 30),
             quantity: Number.isFinite(qty) ? Math.min(99, Math.max(1, Math.round(qty))) : 1,
@@ -372,6 +386,7 @@ export const recognizeMultipleItems = async (
                   .map((t: string) => t.trim())
                   .slice(0, 4)
               : [],
+            box_2d: box2d,
           };
         });
     } else if (typeof data.name === 'string' && data.name.trim().length > 0) {
@@ -396,6 +411,126 @@ export const recognizeMultipleItems = async (
     console.warn('[aiVision] 다중 이미지 분석 중 오류 발생:', err);
     return null;
   }
+};
+
+/**
+ * [Phase 3 Step 4] Gemini box_2d([ymin, xmin, ymax, xmax], 0~1000) 좌표로 원본 이미지에서 개별 물건 영역을 자동 크롭
+ */
+export const cropImageByBox2d = async (
+  file: File,
+  box2d: [number, number, number, number],
+  paddingRatio: number = 0.12,
+  maxOutputSize: number = 512
+): Promise<{ file: File; previewUrl: string } | null> => {
+  return new Promise((resolve) => {
+    const img = new Image();
+    let triedDataUrlFallback = false;
+    let objectUrl: string | null = URL.createObjectURL(file);
+
+    const cleanup = () => {
+      if (objectUrl) {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // ignore
+        }
+        objectUrl = null;
+      }
+    };
+
+    img.onload = () => {
+      cleanup();
+      try {
+        const imgW = img.naturalWidth || img.width;
+        const imgH = img.naturalHeight || img.height;
+        if (imgW < 20 || imgH < 20) {
+          resolve(null);
+          return;
+        }
+
+        const [ymin, xmin, ymax, xmax] = box2d;
+        const rawX = (xmin / 1000) * imgW;
+        const rawY = (ymin / 1000) * imgH;
+        const rawW = ((xmax - xmin) / 1000) * imgW;
+        const rawH = ((ymax - ymin) / 1000) * imgH;
+
+        if (rawW < 16 || rawH < 16) {
+          resolve(null);
+          return;
+        }
+
+        const padX = rawW * paddingRatio;
+        const padY = rawH * paddingRatio;
+        const sx = Math.max(0, Math.floor(rawX - padX));
+        const sy = Math.max(0, Math.floor(rawY - padY));
+        const ex = Math.min(imgW, Math.ceil(rawX + rawW + padX));
+        const ey = Math.min(imgH, Math.ceil(rawY + rawH + padY));
+        const sw = Math.max(1, ex - sx);
+        const sh = Math.max(1, ey - sy);
+
+        let outW = sw;
+        let outH = sh;
+        if (outW > outH && outW > maxOutputSize) {
+          outH = Math.round((outH * maxOutputSize) / outW);
+          outW = maxOutputSize;
+        } else if (outH >= outW && outH > maxOutputSize) {
+          outW = Math.round((outW * maxOutputSize) / outH);
+          outH = maxOutputSize;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, outW);
+        canvas.height = Math.max(1, outH);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+        const previewUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve(null);
+              return;
+            }
+            const croppedFile = new File([blob], `crop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`, {
+              type: 'image/jpeg',
+            });
+            resolve({ file: croppedFile, previewUrl });
+          },
+          'image/jpeg',
+          0.85
+        );
+      } catch (err) {
+        console.warn('[aiVision] cropImageByBox2d failed:', err);
+        resolve(null);
+      }
+    };
+
+    img.onerror = () => {
+      cleanup();
+      if (!triedDataUrlFallback) {
+        triedDataUrlFallback = true;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            img.src = reader.result;
+          } else {
+            resolve(null);
+          }
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+        return;
+      }
+      resolve(null);
+    };
+
+    img.src = objectUrl;
+  });
 };
 
 /**

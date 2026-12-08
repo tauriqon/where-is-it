@@ -24,6 +24,13 @@ const CANDIDATE_MODELS = [
   'gemini-3.5-flash',
   'gemini-3.8-flash',
 ];
+// 다중 인식 + 바운딩 박스(box_2d)는 좌표 정밀도가 높은 flash 계열 우선 사용
+const MULTI_CANDIDATE_MODELS = [
+  'gemini-3.5-flash',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+];
 
 // Supabase Secrets('AI_DAILY_LIMIT') 기반 중앙 일일 한도 (미설정 시 기본 50회 / 3초 버스트 쿨다운)
 const DEFAULT_DAILY_LIMIT = 50;
@@ -146,7 +153,7 @@ const parseAndSanitizeGeminiResponse = (rawText: string): { name: string | null;
 
 const parseAndSanitizeMultiResponse = (
   rawText: string
-): { items: Array<{ name: string; quantity: number; tags: string[] }> } => {
+): { items: Array<{ name: string; quantity: number; tags: string[]; box_2d: [number, number, number, number] | null }> } => {
   let parsed: Record<string, unknown> | unknown[] | null = null;
 
   try {
@@ -171,7 +178,7 @@ const parseAndSanitizeMultiResponse = (
         : []);
 
   const seenNames = new Set<string>();
-  const sanitized: Array<{ name: string; quantity: number; tags: string[] }> = [];
+  const sanitized: Array<{ name: string; quantity: number; tags: string[]; box_2d: [number, number, number, number] | null }> = [];
 
   for (const entry of rawList) {
     if (!entry || typeof entry !== 'object') continue;
@@ -203,10 +210,26 @@ const parseAndSanitizeMultiResponse = (
         ).slice(0, 4)
       : [];
 
+    let cleanBox: [number, number, number, number] | null = null;
+    if (Array.isArray(obj.box_2d) && obj.box_2d.length === 4) {
+      const nums = obj.box_2d.map((n) => Math.round(Number(n)));
+      if (nums.every((n) => Number.isFinite(n))) {
+        const ymin = Math.max(0, Math.min(1000, nums[0]));
+        const xmin = Math.max(0, Math.min(1000, nums[1]));
+        const ymax = Math.max(0, Math.min(1000, nums[2]));
+        const xmax = Math.max(0, Math.min(1000, nums[3]));
+        // 최소 크기(가로·세로 3% 이상) 검증
+        if (ymax - ymin >= 30 && xmax - xmin >= 30) {
+          cleanBox = [ymin, xmin, ymax, xmax];
+        }
+      }
+    }
+
     sanitized.push({
       name: cleanName,
       quantity: cleanQty,
       tags: cleanTags,
+      box_2d: cleanBox,
     });
 
     if (sanitized.length >= 12) break;
@@ -325,13 +348,15 @@ Deno.serve(async (req: Request) => {
     {
       "name": "간결한 한국어 물건 이름 (1~3단어 내외, 예: AA 건전지, 손톱깎이, C타입 케이블)",
       "quantity": 1,
-      "tags": ["카테고리", "동의어", "상황키워드"]
+      "tags": ["카테고리", "동의어", "상황키워드"],
+      "box_2d": [120, 200, 480, 560]
     }
   ]
 }
 규칙:
 - 배경 가구(서랍 자체, 바닥, 벽)는 제외하고 안에 보관된 물건만 추출해줘.
 - 같은 종류의 물건이 여러 개 보이면 하나로 묶고 quantity에 대략적 개수(정수)를 적어줘.
+- box_2d는 이미지 전체를 0~1000으로 정규화한 해당 물건의 바운딩 박스 [ymin, xmin, ymax, xmax] 정수 4개로 정확히 적어줘.
 - 각 물건의 tags는 2~4개로, 사용자가 정확한 이름을 몰라도 찾을 수 있는 동의어·용도·상황 키워드를 포함해줘.
 ${existingTags.length > 0 ? `- 사용자의 기존 태그 목록: [${existingTags.join(', ')}] 중 어울리는 것이 있으면 우선 활용해줘.` : ''}
 - 물건이 전혀 보이지 않으면 {"items": []}로 응답해줘.
@@ -369,8 +394,9 @@ ${existingTagsHint}
 
     let geminiData: Record<string, unknown> | null = null;
     let usedModel: string | null = null;
+    const modelsToTry = mode === 'multi' ? MULTI_CANDIDATE_MODELS : CANDIDATE_MODELS;
 
-    for (const modelName of CANDIDATE_MODELS) {
+    for (const modelName of modelsToTry) {
       try {
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,

@@ -10,7 +10,7 @@ import TagEditorField from './TagEditorField';
 import { ENABLE_FAMILY_SYNC } from '../version';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
 import { showToast, showCustomConfirm } from '../utils/toast';
-import { recognizeItemAndTags, recognizeMultipleItems, isAiVisionConfigured } from '../services/aiVision';
+import { recognizeItemAndTags, recognizeMultipleItems, cropImageByBox2d, isAiVisionConfigured } from '../services/aiVision';
 import { compressImage, fileToPreviewDataUrl } from '../utils/imageCompressor';
 
 const triggerHaptic = (
@@ -115,13 +115,15 @@ export const AddTab: React.FC<AddTabProps> = ({
     quantity: number;
     tags: string[];
     selected: boolean;
+    croppedFile?: File | null;
+    croppedPreview?: string | null;
   };
   const [addMode, setAddMode] = useState<'single' | 'multi'>('single');
   const [multiImageFile, setMultiImageFile] = useState<File | null>(null);
   const [multiImagePreview, setMultiImagePreview] = useState<string | null>(null);
   const [isAnalyzingMulti, setIsAnalyzingMulti] = useState(false);
   const [multiCandidates, setMultiCandidates] = useState<MultiDraftItem[]>([]);
-  const [attachSharedPhotoToAll, setAttachSharedPhotoToAll] = useState(true);
+  const [multiPhotoMode, setMultiPhotoMode] = useState<'crop' | 'shared' | 'none'>('crop');
   const [isSavingMulti, setIsSavingMulti] = useState(false);
 
   // 마지막 사용 위치 로컬스토리지 헬퍼
@@ -761,17 +763,39 @@ export const AddTab: React.FC<AddTabProps> = ({
       const result = await recognizeMultipleItems(optimizedFile, allTags);
       if (result && result.items.length > 0) {
         const now = Date.now();
-        setMultiCandidates(
-          result.items.map((entry, idx) => ({
-            id: `multi-${now}-${idx}`,
-            name: entry.name,
-            quantity: entry.quantity,
-            tags: entry.tags,
-            selected: true,
-          }))
+        // 각 물건의 box_2d 좌표로 개별 이미지 자동 크롭 (병렬 처리)
+        const enriched = await Promise.all(
+          result.items.map(async (entry, idx) => {
+            let croppedFile: File | null = null;
+            let croppedPreview: string | null = null;
+            if (entry.box_2d) {
+              const cropped = await cropImageByBox2d(optimizedFile, entry.box_2d);
+              if (cropped) {
+                croppedFile = cropped.file;
+                croppedPreview = cropped.previewUrl;
+              }
+            }
+            return {
+              id: `multi-${now}-${idx}`,
+              name: entry.name,
+              quantity: entry.quantity,
+              tags: entry.tags,
+              selected: true,
+              croppedFile,
+              croppedPreview,
+            };
+          })
         );
+        setMultiCandidates(enriched);
         triggerHaptic('success');
-        showToast(`✨ AI가 ${result.items.length}개 물건을 찾았어요! 확인 후 한 번에 저장해 보세요.`, 3000, 'success');
+        const croppedCount = enriched.filter(e => Boolean(e.croppedPreview)).length;
+        showToast(
+          croppedCount > 0
+            ? `✨ AI가 ${enriched.length}개 물건과 개별 사진을 추출했어요!`
+            : `✨ AI가 ${enriched.length}개 물건을 찾았어요! 확인 후 한 번에 저장해 보세요.`,
+          3000,
+          'success'
+        );
       } else {
         setMultiCandidates([]);
         showToast('사진에서 개별 물건을 찾지 못했어요. 더 가까이 찍거나 직접 추가해 주세요.', 3000, 'info');
@@ -801,16 +825,40 @@ export const AddTab: React.FC<AddTabProps> = ({
     try {
       setIsSavingMulti(true);
       let sharedImageUrl: string | undefined;
-      if (attachSharedPhotoToAll && multiImageFile) {
+
+      // 전체 사진 공유 모드이거나, 크롭 모드에서 일부 항목에 크롭 이미지가 없을 때 1회만 업로드
+      const needsSharedUpload =
+        Boolean(multiImageFile) &&
+        (multiPhotoMode === 'shared' ||
+          (multiPhotoMode === 'crop' && targets.some(t => !t.croppedFile)));
+
+      if (needsSharedUpload && multiImageFile) {
         sharedImageUrl = await uploadImage(multiImageFile);
       }
 
-      for (const candidate of targets) {
+      // 물건별 크롭 이미지는 병렬 업로드로 저장 시간 단축
+      const resolvedImageUrls = await Promise.all(
+        targets.map(async (candidate) => {
+          if (multiPhotoMode === 'none') return undefined;
+          if (multiPhotoMode === 'crop' && candidate.croppedFile) {
+            try {
+              return await uploadImage(candidate.croppedFile);
+            } catch (cropUploadErr) {
+              console.warn('[Multi] Cropped image upload failed, falling back to shared:', cropUploadErr);
+              return sharedImageUrl;
+            }
+          }
+          return sharedImageUrl;
+        })
+      );
+
+      for (let i = 0; i < targets.length; i++) {
+        const candidate = targets[i];
         await createItem(
           selectedSectionId,
           candidate.name.trim(),
           undefined,
-          sharedImageUrl,
+          resolvedImageUrls[i],
           Math.max(1, candidate.quantity || 1),
           candidate.tags,
           null,
@@ -1319,23 +1367,54 @@ export const AddTab: React.FC<AddTabProps> = ({
               )}
 
               {multiImagePreview && !isAnalyzingMulti && (
-                <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)', cursor: 'pointer', fontWeight: '600' }}>
-                    <input
-                      type="checkbox"
-                      checked={attachSharedPhotoToAll}
-                      onChange={(e) => setAttachSharedPhotoToAll(e.target.checked)}
-                      style={{ accentColor: 'var(--toss-blue)' }}
-                    />
-                    <span>이 사진을 각 물건에 함께 첨부</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setIsImagePickerOpen(true)}
-                    style={{ background: 'none', border: 'none', color: 'var(--toss-blue)', fontSize: '12px', fontWeight: '700', cursor: 'pointer', padding: '2px 4px' }}
-                  >
-                    다시 찍기
-                  </button>
+                <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        background: '#eef1f5',
+                        padding: '2px',
+                        borderRadius: '9px',
+                        gap: '2px',
+                      }}
+                    >
+                      {([
+                        { id: 'crop', label: '✂️ 물건별 크롭' },
+                        { id: 'shared', label: '🖼️ 전체 사진' },
+                        { id: 'none', label: '사진 안 함' },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tickWeak');
+                            setMultiPhotoMode(opt.id);
+                          }}
+                          style={{
+                            padding: '4px 8px',
+                            borderRadius: '7px',
+                            border: 'none',
+                            background: multiPhotoMode === opt.id ? '#fff' : 'transparent',
+                            color: multiPhotoMode === opt.id ? 'var(--toss-blue)' : 'var(--text-tertiary)',
+                            boxShadow: multiPhotoMode === opt.id ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                            fontSize: '11.5px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsImagePickerOpen(true)}
+                      style={{ background: 'none', border: 'none', color: 'var(--toss-blue)', fontSize: '12px', fontWeight: '700', cursor: 'pointer', padding: '2px 4px', whiteSpace: 'nowrap' }}
+                    >
+                      다시 찍기
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -1449,6 +1528,23 @@ export const AddTab: React.FC<AddTabProps> = ({
                             }}
                             style={{ width: '17px', height: '17px', accentColor: 'var(--toss-blue)', flexShrink: 0, cursor: 'pointer' }}
                           />
+                          {multiPhotoMode !== 'none' && (
+                            (multiPhotoMode === 'crop' && cand.croppedPreview) || multiImagePreview
+                          ) && (
+                            <img
+                              src={(multiPhotoMode === 'crop' && cand.croppedPreview) ? cand.croppedPreview : (multiImagePreview || '')}
+                              alt={cand.name || 'item'}
+                              style={{
+                                width: '38px',
+                                height: '38px',
+                                borderRadius: '8px',
+                                objectFit: 'cover',
+                                flexShrink: 0,
+                                background: '#f3f4f6',
+                                border: '1px solid var(--border-light)',
+                              }}
+                            />
+                          )}
                           <input
                             type="text"
                             value={cand.name}
