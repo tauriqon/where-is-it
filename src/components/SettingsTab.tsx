@@ -304,9 +304,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const groupCode = activeGroup?.code || null;
-  const myOwnGroup = (activeGroup && user && activeGroup.owner_id === user.id)
+  const myOwnGroup = (activeGroup && user && (activeGroup.owner_id === user.id || activeGroup.my_role === 'owner'))
     ? activeGroup
-    : (myGroups.find(g => user && g.owner_id === user.id) || activeGroup);
+    : (myGroups.find(g => user && (g.owner_id === user.id || g.my_role === 'owner')) || activeGroup);
   const ownerGroup = myOwnGroup || activeGroup;
   const isOwnerActive = Boolean(authIsOwner || (activeGroup && user && (activeGroup.owner_id === user.id || activeGroup.my_role === 'owner' || activeGroupMembers.some(m => m.user_id === user.id && m.role === 'owner'))));
 
@@ -461,7 +461,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       return;
     }
 
-    const isMyOwnGroup = myGroups.some(g => g.code.toLowerCase() === code && user && g.owner_id === user.id);
+    const isMyOwnGroup = myGroups.some(g => g.code.toLowerCase() === code && user && (g.owner_id === user.id || g.my_role === 'owner'));
     if (isMyOwnGroup) {
       showToast('내가 소유한 보관소입니다. 상단 보관소 목록에서 전환할 수 있습니다.', 2500, 'warning');
       return;
@@ -2037,7 +2037,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                         {myGroups.map((g) => {
                           const isCurrent = activeGroup?.id === g.id;
-                          const isOwner = user && g.owner_id === user.id;
+                          const isOwner = Boolean(user && (g.owner_id === user.id || g.my_role === 'owner'));
                           const storageTitle = isOwner 
                             ? '내 개인 보관소' 
                             : (g.owner_name && g.owner_name !== '소유자' 
