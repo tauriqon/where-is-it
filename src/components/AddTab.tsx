@@ -846,6 +846,30 @@ export const AddTab: React.FC<AddTabProps> = ({
     [multiCandidates]
   );
 
+  const hasMultiDraft = Boolean(multiImagePreview || multiCandidates.length > 0);
+
+  // [Phase 3 Step 4] 1컷 다중 모드 나가기(취소/닫기) 핸들러
+  const handleMultiCancelOrClose = async () => {
+    triggerHaptic('tap');
+    if (hasMultiDraft) {
+      const ok = await showCustomConfirm(
+        '다중 등록을 취소하고 나갈까요?\n인식된 목록과 사진이 초기화돼요.',
+        {
+          title: '다중 등록 취소',
+          confirmText: '나가기',
+          cancelText: '계속 작성',
+          isDanger: true,
+        }
+      );
+      if (!ok) return;
+    }
+    setMultiImageFile(null);
+    setMultiImagePreview(null);
+    setMultiCandidates([]);
+    setIsLocationPickerExpanded(false);
+    onNavigateTab('home');
+  };
+
   // ==========================================
   // [제출] 물건 등록 완료
   // ==========================================
@@ -1343,6 +1367,20 @@ export const AddTab: React.FC<AddTabProps> = ({
                   인식된 물건 {multiCandidates.length > 0 ? `(${selectedMultiCount}/${multiCandidates.length} 선택)` : ''}
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {hasMultiDraft && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tickWeak');
+                        setMultiImageFile(null);
+                        setMultiImagePreview(null);
+                        setMultiCandidates([]);
+                      }}
+                      style={{ background: 'none', border: 'none', borderRadius: '8px', padding: '4px 6px', fontSize: '11.5px', fontWeight: '600', color: 'var(--text-tertiary)', cursor: 'pointer' }}
+                    >
+                      초기화
+                    </button>
+                  )}
                   {multiCandidates.length > 0 && (
                     <button
                       type="button"
@@ -2087,17 +2125,12 @@ export const AddTab: React.FC<AddTabProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => {
-                triggerHaptic('tap');
-                setMultiImageFile(null);
-                setMultiImagePreview(null);
-                setMultiCandidates([]);
-              }}
+              onClick={handleMultiCancelOrClose}
               className="btn-secondary"
               disabled={isSavingMulti || isAnalyzingMulti}
               style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600' }}
             >
-              초기화
+              {hasMultiDraft ? '취소' : '닫기'}
             </button>
           </>
         ) : (
