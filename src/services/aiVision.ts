@@ -19,6 +19,18 @@ export interface AiRecognitionResult {
   elapsedMs?: number;
 }
 
+export interface AiMultiItemCandidate {
+  name: string;
+  quantity: number;
+  tags: string[];
+}
+
+export interface AiMultiRecognitionResult {
+  items: AiMultiItemCandidate[];
+  model?: string | null;
+  elapsedMs?: number;
+}
+
 const AI_COOLDOWN_MS = 5000;
 const LAST_CALL_STORAGE_KEY = 'wii_ai_vision_last_call_at';
 
@@ -264,6 +276,126 @@ export const recognizeStorageName = async (
   const result = await recognizeItemAndTags(file, [], 'storage');
   if (!result) return null;
   return { name: result.name, elapsedMs: result.elapsedMs };
+};
+
+/**
+ * [Phase 3 Step 4] 서랍/선반 1컷 사진에서 여러 물건을 동시에 추출 (최대 12개)
+ * - 다중 객체 식별 정밀도를 위해 1024px JPEG로 전송
+ */
+export const recognizeMultipleItems = async (
+  file: File,
+  existingTags: string[] = []
+): Promise<AiMultiRecognitionResult | null> => {
+  if (!isSupabaseConfigured || !supabase) {
+    console.info('[aiVision] Supabase가 설정되지 않아 다중 사진 인식을 건너뜁니다.');
+    return null;
+  }
+
+  if (!checkClientCooldown()) {
+    return null;
+  }
+
+  try {
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const { base64Data, mimeType } = await resizeImageForAI(file, 1024);
+
+    recordCallTimestamp();
+
+    const { data, error } = await supabase.functions.invoke('recognize-item', {
+      body: {
+        mode: 'multi',
+        base64Data,
+        mimeType,
+        existingTags: existingTags.slice(0, 30),
+      },
+    });
+
+    const elapsedMs = Math.round(
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt
+    );
+
+    if (error) {
+      const ctx = (error as { context?: Response })?.context;
+      const status = ctx?.status;
+      if (status === 429) {
+        let errorCode = '';
+        let serverLimit: number | undefined;
+        try {
+          const errBody = await ctx?.json();
+          errorCode = errBody?.error || '';
+          serverLimit = typeof errBody?.limit === 'number' ? errBody.limit : undefined;
+        } catch {
+          // ignore parse failure
+        }
+
+        if (errorCode === 'DAILY_LIMIT') {
+          const limitLabel = serverLimit ? `(${serverLimit}회)` : '';
+          showToast(
+            `오늘의 AI 추천 횟수${limitLabel}를 모두 사용했어요.`,
+            3200,
+            'warning'
+          );
+        } else {
+          showToast(
+            'AI 분석 요청이 잠시 제한되었어요. 잠시 후 다시 시도해 주세요.',
+            3000,
+            'warning'
+          );
+        }
+      } else {
+        console.warn('[aiVision] Multi-item Edge Function 호출 실패:', error);
+      }
+      return null;
+    }
+
+    if (!data || typeof data !== 'object') {
+      return null;
+    }
+
+    const usedModel =
+      typeof data.model === 'string' && data.model.trim().length > 0
+        ? data.model.trim()
+        : null;
+
+    let parsedItems: AiMultiItemCandidate[] = [];
+    if (Array.isArray(data.items)) {
+      parsedItems = data.items
+        .filter((entry: any) => entry && typeof entry.name === 'string' && entry.name.trim().length > 0)
+        .map((entry: any) => {
+          const qty = typeof entry.quantity === 'number' ? entry.quantity : parseInt(String(entry.quantity ?? '1'), 10);
+          return {
+            name: String(entry.name).trim().slice(0, 30),
+            quantity: Number.isFinite(qty) ? Math.min(99, Math.max(1, Math.round(qty))) : 1,
+            tags: Array.isArray(entry.tags)
+              ? entry.tags
+                  .filter((t: unknown): t is string => typeof t === 'string' && t.trim().length > 0)
+                  .map((t: string) => t.trim())
+                  .slice(0, 4)
+              : [],
+          };
+        });
+    } else if (typeof data.name === 'string' && data.name.trim().length > 0) {
+      // 구버전 Edge Function 호환 폴백
+      parsedItems = [
+        {
+          name: data.name.trim(),
+          quantity: 1,
+          tags: Array.isArray(data.tags)
+            ? data.tags.filter((t: unknown): t is string => typeof t === 'string' && t.trim().length > 0)
+            : [],
+        },
+      ];
+    }
+
+    return {
+      items: parsedItems,
+      model: usedModel,
+      elapsedMs,
+    };
+  } catch (err) {
+    console.warn('[aiVision] 다중 이미지 분석 중 오류 발생:', err);
+    return null;
+  }
 };
 
 /**

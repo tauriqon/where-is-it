@@ -144,6 +144,77 @@ const parseAndSanitizeGeminiResponse = (rawText: string): { name: string | null;
   };
 };
 
+const parseAndSanitizeMultiResponse = (
+  rawText: string
+): { items: Array<{ name: string; quantity: number; tags: string[] }> } => {
+  let parsed: Record<string, unknown> | unknown[] | null = null;
+
+  try {
+    const cleaned = rawText.replace(/```(?:json)?/gi, '').replace(/```/g, '').trim();
+    parsed = JSON.parse(cleaned);
+  } catch {
+    const start = rawText.indexOf('{');
+    const end = rawText.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        parsed = JSON.parse(rawText.slice(start, end + 1));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const rawList: unknown[] = Array.isArray(parsed)
+    ? parsed
+    : (parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).items)
+        ? ((parsed as Record<string, unknown>).items as unknown[])
+        : []);
+
+  const seenNames = new Set<string>();
+  const sanitized: Array<{ name: string; quantity: number; tags: string[] }> = [];
+
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    let cleanName = typeof obj.name === 'string' ? obj.name : '';
+    cleanName = cleanName
+      .replace(/["'`.\n\r{}[\]]/g, '')
+      .replace(/입니다$/, '')
+      .trim()
+      .slice(0, 30);
+
+    if (!cleanName || cleanName === '없음' || cleanName === '알 수 없음') continue;
+
+    const normKey = cleanName.replace(/\s+/g, '').toLowerCase();
+    if (seenNames.has(normKey)) continue;
+    seenNames.add(normKey);
+
+    const rawQty = typeof obj.quantity === 'number' ? obj.quantity : parseInt(String(obj.quantity ?? '1'), 10);
+    const cleanQty = Number.isFinite(rawQty) ? Math.min(99, Math.max(1, Math.round(rawQty))) : 1;
+
+    const cleanTags = Array.isArray(obj.tags)
+      ? Array.from(
+          new Set(
+            obj.tags
+              .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+              .map((t) => t.replace(/["'`#\n\r{}[\]]/g, '').trim().slice(0, 15))
+              .filter((t) => t.length > 0 && t !== '없음')
+          )
+        ).slice(0, 4)
+      : [];
+
+    sanitized.push({
+      name: cleanName,
+      quantity: cleanQty,
+      tags: cleanTags,
+    });
+
+    if (sanitized.length >= 12) break;
+  }
+
+  return { items: sanitized };
+};
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -207,7 +278,8 @@ Deno.serve(async (req: Request) => {
 
     // 4. 요청 페이로드 검증
     const body = await req.json();
-    const mode = body?.mode === 'storage' ? 'storage' : 'item';
+    const mode: 'item' | 'storage' | 'multi' =
+      body?.mode === 'storage' ? 'storage' : body?.mode === 'multi' ? 'multi' : 'item';
     const base64Data = typeof body?.base64Data === 'string' ? body.base64Data : '';
     const mimeType = typeof body?.mimeType === 'string' ? body.mimeType : 'image/jpeg';
     const rawExistingTags: unknown[] = Array.isArray(body?.existingTags) ? body.existingTags : [];
@@ -231,10 +303,11 @@ Deno.serve(async (req: Request) => {
     }
 
     // 5. Gemini 공식 고속 모델 호출 (x-goog-api-key 헤더 사용)
+    // [Phase 3 Step 5] 동의어·상황 기반 시맨틱 태그 자동 확장
     const existingTagsHint =
       existingTags.length > 0
-        ? `사용자의 기존 태그 목록: [${existingTags.join(', ')}]. 기존 태그 목록 중 어울리는 것이 있다면 우선 활용하고, 필요시 어울리는 새 태그를 1~2개 추가해줘.`
-        : '물건의 카테고리, 용도, 특성을 나타내는 간결한 한국어 태그 2~3개를 추천해줘.';
+        ? `사용자의 기존 태그 목록: [${existingTags.join(', ')}]. 기존 태그 중 어울리는 것이 있다면 우선 활용하고, 여기에 더해 사용자가 물건의 정확한 이름을 잊었을 때도 찾을 수 있도록 실생활 동의어·용도·상황 키워드 태그를 포함해 총 3~5개를 추천해줘. (예: 여권 -> ["해외여행", "비행기", "신분증"], C타입 케이블 -> ["충전기", "충전선", "전자기기"], 밴드 -> ["상비약", "상처", "구급함"])`
+        : '물건의 카테고리뿐 아니라 사용자가 정확한 이름을 몰라도 상황이나 동의어로 찾을 수 있도록 실생활 동의어·용도·상황 키워드 태그 3~5개를 추천해줘. (예: 여권 -> ["해외여행", "비행기", "신분증"], C타입 케이블 -> ["충전기", "충전선", "전자기기"], 밴드 -> ["상비약", "상처", "구급함"])';
 
     const promptText =
       mode === 'storage'
@@ -244,10 +317,29 @@ Deno.serve(async (req: Request) => {
   "tags": []
 }
 마크다운 코드블록(\`\`\`json) 없이 오직 유효한 순수 JSON만 출력해.`
+        : mode === 'multi'
+        ? `이 사진은 집안 서랍, 선반, 냉장고, 보관함 등 여러 물건이 함께 놓인 모습이다.
+사진 속에 보이는 보관 대상 물건들을 최대한 빠짐없이(최대 12개) 개별 항목으로 분해하여 다음 JSON 형식으로만 정확히 답변해줘:
+{
+  "items": [
+    {
+      "name": "간결한 한국어 물건 이름 (1~3단어 내외, 예: AA 건전지, 손톱깎이, C타입 케이블)",
+      "quantity": 1,
+      "tags": ["카테고리", "동의어", "상황키워드"]
+    }
+  ]
+}
+규칙:
+- 배경 가구(서랍 자체, 바닥, 벽)는 제외하고 안에 보관된 물건만 추출해줘.
+- 같은 종류의 물건이 여러 개 보이면 하나로 묶고 quantity에 대략적 개수(정수)를 적어줘.
+- 각 물건의 tags는 2~4개로, 사용자가 정확한 이름을 몰라도 찾을 수 있는 동의어·용도·상황 키워드를 포함해줘.
+${existingTags.length > 0 ? `- 사용자의 기존 태그 목록: [${existingTags.join(', ')}] 중 어울리는 것이 있으면 우선 활용해줘.` : ''}
+- 물건이 전혀 보이지 않으면 {"items": []}로 응답해줘.
+마크다운 코드블록(\`\`\`json) 없이 오직 유효한 순수 JSON만 출력해.`
         : `이 사진 속 가장 중심이 되는 단일 물건을 분석하여 다음 JSON 형식으로만 정확히 답변해줘:
 {
   "name": "간결한 한국어 대표 명사 (1~3단어 내외, 예: 무선 이어폰, 여권 지갑, 소화제, 손톱깎이)",
-  "tags": ["태그1", "태그2", "태그3"]
+  "tags": ["태그1", "태그2", "태그3", "태그4"]
 }
 ${existingTagsHint}
 마크다운 코드블록(\`\`\`json) 없이 오직 유효한 순수 JSON만 출력해.`;
@@ -270,7 +362,7 @@ ${existingTagsHint}
       ],
       generationConfig: {
         temperature: 0.2,
-        maxOutputTokens: 300,
+        maxOutputTokens: mode === 'multi' ? 1200 : 400,
         responseMimeType: 'application/json',
       },
     };
@@ -314,7 +406,21 @@ ${existingTagsHint}
     const candidates = geminiData.candidates as Array<{ content?: { parts?: Array<{ text?: string }> } }> | undefined;
     const rawText = candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) {
+      if (mode === 'multi') {
+        return new Response(JSON.stringify({ items: [], model: usedModel }), {
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
       return new Response(JSON.stringify({ name: null, tags: [], model: usedModel }), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (mode === 'multi') {
+      const multiResult = parseAndSanitizeMultiResponse(rawText);
+      return new Response(JSON.stringify({ ...multiResult, model: usedModel }), {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });

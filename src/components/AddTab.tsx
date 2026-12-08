@@ -10,7 +10,7 @@ import TagEditorField from './TagEditorField';
 import { ENABLE_FAMILY_SYNC } from '../version';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
 import { showToast, showCustomConfirm } from '../utils/toast';
-import { recognizeItemAndTags, isAiVisionConfigured } from '../services/aiVision';
+import { recognizeItemAndTags, recognizeMultipleItems, isAiVisionConfigured } from '../services/aiVision';
 import { compressImage, fileToPreviewDataUrl } from '../utils/imageCompressor';
 
 const triggerHaptic = (
@@ -107,6 +107,22 @@ export const AddTab: React.FC<AddTabProps> = ({
   const [aiAutoFilled, setAiAutoFilled] = useState(false);
   const [isDuplicateListExpanded, setIsDuplicateListExpanded] = useState(false);
   const [mergingItemId, setMergingItemId] = useState<string | null>(null);
+
+  // [Phase 3 Step 4] 서랍 1컷 다중 인식 & 일괄 등록 상태
+  type MultiDraftItem = {
+    id: string;
+    name: string;
+    quantity: number;
+    tags: string[];
+    selected: boolean;
+  };
+  const [addMode, setAddMode] = useState<'single' | 'multi'>('single');
+  const [multiImageFile, setMultiImageFile] = useState<File | null>(null);
+  const [multiImagePreview, setMultiImagePreview] = useState<string | null>(null);
+  const [isAnalyzingMulti, setIsAnalyzingMulti] = useState(false);
+  const [multiCandidates, setMultiCandidates] = useState<MultiDraftItem[]>([]);
+  const [attachSharedPhotoToAll, setAttachSharedPhotoToAll] = useState(true);
+  const [isSavingMulti, setIsSavingMulti] = useState(false);
 
   // 마지막 사용 위치 로컬스토리지 헬퍼
   const getLastUsedLocation = () => {
@@ -717,6 +733,119 @@ export const AddTab: React.FC<AddTabProps> = ({
     }
   };
 
+  // [Phase 3 Step 4] 1컷 다중 인식용 사진 선택 및 AI 분해 핸들러
+  const handleMultiImageSelected = async (file: File) => {
+    setIsImagePickerOpen(false);
+    let optimizedFile = file;
+    try {
+      optimizedFile = await compressImage(file);
+    } catch (e) {
+      console.warn('[Multi] compressImage fallback:', e);
+    }
+
+    setMultiImageFile(optimizedFile);
+    try {
+      const previewDataUrl = await fileToPreviewDataUrl(optimizedFile);
+      setMultiImagePreview(previewDataUrl);
+    } catch {
+      setMultiImagePreview(URL.createObjectURL(optimizedFile));
+    }
+
+    if (!isAiVisionConfigured()) {
+      showToast('AI 인식이 설정되지 않아 항목을 직접 추가해 주세요.', 2600, 'info');
+      return;
+    }
+
+    setIsAnalyzingMulti(true);
+    try {
+      const result = await recognizeMultipleItems(optimizedFile, allTags);
+      if (result && result.items.length > 0) {
+        const now = Date.now();
+        setMultiCandidates(
+          result.items.map((entry, idx) => ({
+            id: `multi-${now}-${idx}`,
+            name: entry.name,
+            quantity: entry.quantity,
+            tags: entry.tags,
+            selected: true,
+          }))
+        );
+        triggerHaptic('success');
+        showToast(`✨ AI가 ${result.items.length}개 물건을 찾았어요! 확인 후 한 번에 저장해 보세요.`, 3000, 'success');
+      } else {
+        setMultiCandidates([]);
+        showToast('사진에서 개별 물건을 찾지 못했어요. 더 가까이 찍거나 직접 추가해 주세요.', 3000, 'info');
+      }
+    } catch (err) {
+      console.warn('[Multi] AI recognition failed:', err);
+      showToast('사진 다중 분석에 실패했어요. 잠시 후 다시 시도해 주세요.', 2800, 'warning');
+    } finally {
+      setIsAnalyzingMulti(false);
+    }
+  };
+
+  // [Phase 3 Step 4] 1컷 다중 인식 선택 항목 일괄 저장
+  const handleSaveMultiItems = async () => {
+    if (isSavingMulti || isAnalyzingMulti) return;
+    if (!selectedSectionId) {
+      showToast('세부 보관 위치까지 먼저 선택해 주세요.', 2600, 'warning');
+      return;
+    }
+
+    const targets = multiCandidates.filter(c => c.selected && c.name.trim().length > 0);
+    if (targets.length === 0) {
+      showToast('저장할 물건을 1개 이상 선택해 주세요.', 2400, 'info');
+      return;
+    }
+
+    try {
+      setIsSavingMulti(true);
+      let sharedImageUrl: string | undefined;
+      if (attachSharedPhotoToAll && multiImageFile) {
+        sharedImageUrl = await uploadImage(multiImageFile);
+      }
+
+      for (const candidate of targets) {
+        await createItem(
+          selectedSectionId,
+          candidate.name.trim(),
+          undefined,
+          sharedImageUrl,
+          Math.max(1, candidate.quantity || 1),
+          candidate.tags,
+          null,
+          false
+        );
+      }
+
+      localStorage.setItem('wii_last_used_location', JSON.stringify({
+        spaceId: selectedSpaceId,
+        storageId: selectedStorageId,
+        sectionId: selectedSectionId
+      }));
+
+      triggerHaptic('success');
+      showToast(`🎉 ${targets.length}개 물건을 한 번에 등록했어요!`, 3400, 'success');
+
+      setMultiImageFile(null);
+      setMultiImagePreview(null);
+      setMultiCandidates([]);
+      setIsLocationPickerExpanded(false);
+      scrollToTop();
+    } catch (err: any) {
+      console.error('[Multi] Batch save failed:', err);
+      showToast('일괄 등록 중 오류가 발생했어요: ' + (err?.message || ''), 3000, 'error');
+    } finally {
+      setIsSavingMulti(false);
+      setTimeout(scrollToTop, 100);
+    }
+  };
+
+  const selectedMultiCount = useMemo(
+    () => multiCandidates.filter(c => c.selected && c.name.trim().length > 0).length,
+    [multiCandidates]
+  );
+
   // ==========================================
   // [제출] 물건 등록 완료
   // ==========================================
@@ -995,19 +1124,82 @@ export const AddTab: React.FC<AddTabProps> = ({
         overflow: 'hidden'
       }}
     >
-      {/* 1. 고정 상단 헤더 (물건 정보 수정 바텀시트와 동일 구조) */}
+      {/* 1. 고정 상단 헤더 (물건 정보 수정 바텀시트와 동일 구조 + 단건/1컷 다중 전환) */}
       <div
         style={{
           flexShrink: 0,
-          padding: '14px 20px 12px 20px',
+          padding: '12px 20px 10px 20px',
           background: 'var(--bg-app)',
-          borderBottom: '1px solid var(--border-subtle)'
+          borderBottom: '1px solid var(--border-subtle)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '10px'
         }}
       >
-        <h2 className="h2-title" style={{ fontSize: '20px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-          <Plus size={20} color="var(--toss-blue)" />
+        <h2 className="h2-title" style={{ fontSize: '19px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '7px', margin: 0, whiteSpace: 'nowrap' }}>
+          <Plus size={19} color="var(--toss-blue)" />
           <span>물건 등록</span>
         </h2>
+
+        {/* 단건 등록 ↔ ✨ 1컷 다중 등록 모드 토글 */}
+        <div
+          style={{
+            display: 'inline-flex',
+            background: '#eef1f5',
+            padding: '3px',
+            borderRadius: '10px',
+            gap: '2px',
+            flexShrink: 0,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('tickWeak');
+              setAddMode('single');
+            }}
+            style={{
+              padding: '5px 10px',
+              borderRadius: '8px',
+              border: 'none',
+              background: addMode === 'single' ? '#ffffff' : 'transparent',
+              color: addMode === 'single' ? 'var(--text-primary)' : 'var(--text-tertiary)',
+              boxShadow: addMode === 'single' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+              fontSize: '12px',
+              fontWeight: '700',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            단건
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('tickWeak');
+              setAddMode('multi');
+            }}
+            style={{
+              padding: '5px 10px',
+              borderRadius: '8px',
+              border: 'none',
+              background: addMode === 'multi' ? '#ffffff' : 'transparent',
+              color: addMode === 'multi' ? 'var(--toss-blue)' : 'var(--text-tertiary)',
+              boxShadow: addMode === 'multi' ? '0 1px 3px rgba(49,130,246,0.14)' : 'none',
+              fontSize: '12px',
+              fontWeight: '700',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Sparkles size={12} />
+            <span>1컷 다중</span>
+          </button>
+        </div>
       </div>
 
       {/* 2. 가운데 독립 스크롤 본문 */}
@@ -1023,6 +1215,272 @@ export const AddTab: React.FC<AddTabProps> = ({
           WebkitOverflowScrolling: 'touch'
         }}
       >
+        {addMode === 'multi' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {/* 1) 서랍/선반 1컷 사진 촬영/선택 영역 */}
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              {multiImagePreview ? (
+                <div style={{ position: 'relative', width: '100%', height: '180px', borderRadius: 'var(--radius-sm)', overflow: 'hidden', background: '#f8f9fa', border: isAnalyzingMulti ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)' }}>
+                  <img
+                    src={multiImagePreview}
+                    alt="drawer preview"
+                    onClick={() => !isAnalyzingMulti && setIsImagePickerOpen(true)}
+                    style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#f8f9fa', cursor: isAnalyzingMulti ? 'default' : 'pointer' }}
+                  />
+                  {isAnalyzingMulti && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: '50%',
+                        bottom: '10px',
+                        transform: 'translateX(-50%)',
+                        background: 'rgba(17, 24, 39, 0.82)',
+                        color: '#fff',
+                        fontSize: '12px',
+                        fontWeight: '600',
+                        padding: '6px 12px',
+                        borderRadius: '16px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <Loader2 size={13} className="animate-spin" />
+                      <span>AI가 사진 속 여러 물건을 분해하는 중...</span>
+                    </div>
+                  )}
+                  {!isAnalyzingMulti && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMultiImageFile(null);
+                        setMultiImagePreview(null);
+                        setMultiCandidates([]);
+                      }}
+                      style={{ position: 'absolute', top: '8px', right: '8px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                    >
+                      <X size={16} color="#fff" />
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div
+                  onClick={() => setIsImagePickerOpen(true)}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minHeight: '112px',
+                    border: '2px dashed rgba(49, 130, 246, 0.45)',
+                    borderRadius: '14px',
+                    cursor: 'pointer',
+                    gap: '7px',
+                    background: 'rgba(49, 130, 246, 0.04)',
+                    padding: '16px 14px',
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(49, 130, 246, 0.12)', color: 'var(--toss-blue)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Camera size={20} />
+                  </div>
+                  <span style={{ fontSize: '14.5px', color: 'var(--text-primary)', fontWeight: '700' }}>
+                    서랍·선반 전체를 1장으로 찍어보세요
+                  </span>
+                  <span style={{ fontSize: '12px', color: 'var(--toss-blue)', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <Sparkles size={12} /> AI가 여러 물건과 동의어 태그를 한 번에 추출해 드려요
+                  </span>
+                </div>
+              )}
+
+              {multiImagePreview && !isAnalyzingMulti && (
+                <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)', cursor: 'pointer', fontWeight: '600' }}>
+                    <input
+                      type="checkbox"
+                      checked={attachSharedPhotoToAll}
+                      onChange={(e) => setAttachSharedPhotoToAll(e.target.checked)}
+                      style={{ accentColor: 'var(--toss-blue)' }}
+                    />
+                    <span>이 사진을 각 물건에 함께 첨부</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setIsImagePickerOpen(true)}
+                    style={{ background: 'none', border: 'none', color: 'var(--toss-blue)', fontSize: '12px', fontWeight: '700', cursor: 'pointer', padding: '2px 4px' }}
+                  >
+                    다시 찍기
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 2) 공통 보관 위치 선택 */}
+            <EditLocationPicker
+              spaceId={selectedSpaceId}
+              storageId={selectedStorageId}
+              sectionId={selectedSectionId}
+              onChangeSpaceId={setSelectedSpaceId}
+              onChangeStorageId={setSelectedStorageId}
+              onChangeSectionId={setSelectedSectionId}
+              isExpanded={isLocationPickerExpanded}
+              onExpandedChange={setIsLocationPickerExpanded}
+            />
+
+            {/* 3) AI 추출 물건 체크리스트 */}
+            <div style={{
+              background: '#fff',
+              border: '1px solid var(--border-medium)',
+              borderRadius: '14px',
+              padding: '12px 14px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                  인식된 물건 {multiCandidates.length > 0 ? `(${selectedMultiCount}/${multiCandidates.length} 선택)` : ''}
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {multiCandidates.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allSelected = multiCandidates.every(c => c.selected);
+                        setMultiCandidates(prev => prev.map(c => ({ ...c, selected: !allSelected })));
+                      }}
+                      style={{ background: '#f3f4f6', border: 'none', borderRadius: '8px', padding: '4px 8px', fontSize: '11.5px', fontWeight: '700', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                    >
+                      {multiCandidates.every(c => c.selected) ? '전체 해제' : '전체 선택'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tickWeak');
+                      setMultiCandidates(prev => [
+                        ...prev,
+                        { id: `multi-manual-${Date.now()}`, name: '', quantity: 1, tags: [], selected: true }
+                      ]);
+                    }}
+                    style={{ background: 'rgba(49, 130, 246, 0.08)', border: 'none', borderRadius: '8px', padding: '4px 8px', fontSize: '11.5px', fontWeight: '700', color: 'var(--toss-blue)', cursor: 'pointer' }}
+                  >
+                    + 항목 추가
+                  </button>
+                </div>
+              </div>
+
+              {multiCandidates.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '18px 8px', fontSize: '12.5px', color: 'var(--text-tertiary)', lineHeight: '1.5' }}>
+                  {isAnalyzingMulti
+                    ? '사진 속 물건들을 분석하고 있어요...'
+                    : '위에서 서랍이나 선반 사진을 올리면 물건 목록이 자동으로 채워져요.'}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {multiCandidates.map((cand) => {
+                    const normCand = cand.name.replace(/\s+/g, '').toLowerCase();
+                    const isDupInSection = Boolean(
+                      normCand.length >= 2 &&
+                      selectedSectionId &&
+                      items.some(it => it.section_id === selectedSectionId && it.name.replace(/\s+/g, '').toLowerCase() === normCand)
+                    );
+
+                    return (
+                      <div
+                        key={cand.id}
+                        style={{
+                          padding: '10px 10px',
+                          borderRadius: '11px',
+                          border: cand.selected ? '1px solid rgba(49, 130, 246, 0.35)' : '1px solid var(--border-light)',
+                          background: cand.selected ? 'rgba(49, 130, 246, 0.03)' : '#fafafa',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '6px',
+                          opacity: cand.selected ? 1 : 0.65,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <input
+                            type="checkbox"
+                            checked={cand.selected}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setMultiCandidates(prev => prev.map(c => c.id === cand.id ? { ...c, selected: checked } : c));
+                            }}
+                            style={{ width: '17px', height: '17px', accentColor: 'var(--toss-blue)', flexShrink: 0, cursor: 'pointer' }}
+                          />
+                          <input
+                            type="text"
+                            value={cand.name}
+                            placeholder="물건 이름 입력"
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setMultiCandidates(prev => prev.map(c => c.id === cand.id ? { ...c, name: val } : c));
+                            }}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              border: '1px solid var(--border-medium)',
+                              borderRadius: '8px',
+                              padding: '6px 9px',
+                              fontSize: '13.5px',
+                              fontWeight: '600',
+                              background: '#fff',
+                              color: 'var(--text-primary)',
+                            }}
+                          />
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => setMultiCandidates(prev => prev.map(c => c.id === cand.id ? { ...c, quantity: Math.max(1, c.quantity - 1) } : c))}
+                              style={{ width: '24px', height: '24px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: '#fff', fontWeight: '700', cursor: 'pointer', padding: 0 }}
+                            >
+                              -
+                            </button>
+                            <span style={{ fontSize: '12.5px', fontWeight: '700', minWidth: '18px', textAlign: 'center' }}>{cand.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => setMultiCandidates(prev => prev.map(c => c.id === cand.id ? { ...c, quantity: Math.min(99, c.quantity + 1) } : c))}
+                              style={{ width: '24px', height: '24px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: '#fff', fontWeight: '700', cursor: 'pointer', padding: 0 }}
+                            >
+                              +
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            title="항목 제거"
+                            onClick={() => setMultiCandidates(prev => prev.filter(c => c.id !== cand.id))}
+                            style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '2px', display: 'flex' }}
+                          >
+                            <X size={15} />
+                          </button>
+                        </div>
+
+                        {(cand.tags.length > 0 || isDupInSection) && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', paddingLeft: '25px' }}>
+                            {isDupInSection && (
+                              <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#b45309', background: '#fef3c7', padding: '1px 6px', borderRadius: '6px' }}>
+                                ⚠️ 같은 위치에 이미 있음
+                              </span>
+                            )}
+                            {cand.tags.map((tag, tIdx) => (
+                              <span key={tIdx} style={{ fontSize: '11px', color: 'var(--text-secondary)', background: '#eef1f5', padding: '1px 6px', borderRadius: '6px' }}>
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+        <>
         <form id="add-item-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         
         {/* 1. 스마트폰 카메라 연동 및 이미지 업로드 (사진 먼저 올려 AI 자동 입력 유도) */}
@@ -1586,6 +2044,8 @@ export const AddTab: React.FC<AddTabProps> = ({
         </div>
 
         </form>
+        </>
+        )}
       </div>
 
       {/* 3. 고정 하단 액션 푸터 ([저장] [취소] - 물건 정보 수정 바텀시트와 동일 구조) */}
@@ -1599,31 +2059,76 @@ export const AddTab: React.FC<AddTabProps> = ({
           gap: '8px'
         }}
       >
-        <button 
-          type="submit" 
-          form="add-item-form"
-          className="btn-primary" 
-          disabled={isUploading}
-          style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
-        >
-          {isUploading ? (
-            <>
-              <Loader2 className="animate-spin" size={18} />
-              저장 중...
-            </>
-          ) : (
-            '저장'
-          )}
-        </button>
-        <button 
-          type="button" 
-          onClick={handleCancel}
-          className="btn-secondary"
-          disabled={isUploading}
-          style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600' }}
-        >
-          취소
-        </button>
+        {addMode === 'multi' ? (
+          <>
+            <button
+              type="button"
+              onClick={handleSaveMultiItems}
+              className="btn-primary"
+              disabled={isSavingMulti || isAnalyzingMulti || selectedMultiCount === 0}
+              style={{
+                flex: 2,
+                minHeight: '46px',
+                height: 'auto',
+                padding: 0,
+                fontSize: '15px',
+                fontWeight: '700',
+                opacity: (isSavingMulti || isAnalyzingMulti || selectedMultiCount === 0) ? 0.55 : 1,
+              }}
+            >
+              {isSavingMulti ? (
+                <>
+                  <Loader2 className="animate-spin" size={18} />
+                  일괄 저장 중...
+                </>
+              ) : (
+                `${selectedMultiCount}개 한 번에 저장`
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                setMultiImageFile(null);
+                setMultiImagePreview(null);
+                setMultiCandidates([]);
+              }}
+              className="btn-secondary"
+              disabled={isSavingMulti || isAnalyzingMulti}
+              style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600' }}
+            >
+              초기화
+            </button>
+          </>
+        ) : (
+          <>
+            <button 
+              type="submit" 
+              form="add-item-form"
+              className="btn-primary" 
+              disabled={isUploading}
+              style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
+            >
+              {isUploading ? (
+                <>
+                  <Loader2 className="animate-spin" size={18} />
+                  저장 중...
+                </>
+              ) : (
+                '저장'
+              )}
+            </button>
+            <button 
+              type="button" 
+              onClick={handleCancel}
+              className="btn-secondary"
+              disabled={isUploading}
+              style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600' }}
+            >
+              취소
+            </button>
+          </>
+        )}
       </div>
       
       <style>{`
@@ -1639,9 +2144,13 @@ export const AddTab: React.FC<AddTabProps> = ({
       <ImagePickerBottomSheet
         isOpen={isImagePickerOpen}
         onClose={() => setIsImagePickerOpen(false)}
-        onImageSelected={handleImageSelected}
-        title="물건 사진 등록"
-        subtitle="사진을 등록하면 AI가 물건 이름과 태그를 스마트하게 자동 입력해 드려요"
+        onImageSelected={addMode === 'multi' ? handleMultiImageSelected : handleImageSelected}
+        title={addMode === 'multi' ? '서랍·선반 1컷 다중 촬영' : '물건 사진 등록'}
+        subtitle={
+          addMode === 'multi'
+            ? '서랍이나 선반 전체를 1장으로 찍으면 AI가 여러 물건을 한 번에 추출해요'
+            : '사진을 등록하면 AI가 물건 이름과 태그를 스마트하게 자동 입력해 드려요'
+        }
       />
     </div>
   );
