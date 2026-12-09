@@ -58,7 +58,18 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     return unregister;
   }, [registerBackHandler, isExpirationSheetOpen]);
 
-  // 최근 활동(등록 또는 수정) 물건 찾기 (최신 활동순 최대 4개)
+  // 최근 정리한 물건 노출 개수 (기본 6개, 1컷 다중 등록 직후에는 등록된 개수만큼 유동 확장)
+  const recentDisplayLimit = (() => {
+    try {
+      const raw = localStorage.getItem('wii_home_recent_limit');
+      const parsed = raw ? parseInt(raw, 10) : NaN;
+      return Number.isFinite(parsed) && parsed > 6 ? parsed : 6;
+    } catch {
+      return 6;
+    }
+  })();
+
+  // 최근 정리한(등록 또는 수정) 물건 찾기 (최신순, 기본 6개 / 다중 등록 시 유동 확장)
   const recentActivityItems = [...items]
     .map((item) => {
       const createdTime = new Date(item.created_at).getTime();
@@ -73,7 +84,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       };
     })
     .sort((a, b) => b.latestTime - a.latestTime)
-    .slice(0, 4);
+    .slice(0, recentDisplayLimit);
 
   // 유통기한 도래 및 만료 물건 필터링 및 시급성 기반 스마트 정렬
   const notifyDays = (() => {
@@ -376,10 +387,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
       )}
 
-      {/* 5. 최근 활동 물건 (컴팩트 카드 + 상대 시간 + 전체 보기) */}
+      {/* 5. 최근 정리한 물건 (컴팩트 카드 + 상대 시간 + 전체 보기) */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-          <h2 className="h2-title" style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>최근 활동 물건</h2>
+          <h2 className="h2-title" style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>최근 정리한 물건</h2>
           {items.length > 0 && (
             <button
               type="button"

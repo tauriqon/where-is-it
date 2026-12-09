@@ -877,6 +877,10 @@ export const AddTab: React.FC<AddTabProps> = ({
         storageId: selectedStorageId,
         sectionId: selectedSectionId
       }));
+      // 홈 '최근 정리한 물건' 노출 개수를 방금 다중 등록한 개수만큼 유동 확장 (최소 6개)
+      try {
+        localStorage.setItem('wii_home_recent_limit', String(Math.max(6, targets.length)));
+      } catch {}
 
       triggerHaptic('success');
       showToast(`🎉 ${targets.length}개 물건을 한 번에 등록했어요!`, 3400, 'success');
@@ -981,12 +985,15 @@ export const AddTab: React.FC<AddTabProps> = ({
         isOwner ? isPrivate : false
       );
 
-      // 1) 마지막 사용 위치 영구 기억
+      // 1) 마지막 사용 위치 영구 기억 및 홈 최근 노출 개수 기본값(6개) 복귀
       localStorage.setItem('wii_last_used_location', JSON.stringify({
         spaceId: selectedSpaceId,
         storageId: selectedStorageId,
         sectionId: selectedSectionId
       }));
+      try {
+        localStorage.removeItem('wii_home_recent_limit');
+      } catch {}
 
       const registeredItemName = name.trim();
       triggerHaptic('success');
