@@ -1398,7 +1398,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                       }}
                     >
                       {([
-                        { id: 'crop', label: '✂️ 물건별 크롭' },
+                        { id: 'crop', label: '✂️ 개별 사진' },
                         { id: 'shared', label: '🖼️ 전체 사진' },
                         { id: 'none', label: '사진 안 함' },
                       ] as const).map((opt) => (
@@ -1465,20 +1465,6 @@ export const AddTab: React.FC<AddTabProps> = ({
                   인식된 물건 {multiCandidates.length > 0 ? `(${selectedMultiCount}/${multiCandidates.length})` : ''}
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
-                  {hasMultiDraft && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tickWeak');
-                        setMultiImageFile(null);
-                        setMultiImagePreview(null);
-                        setMultiCandidates([]);
-                      }}
-                      style={{ background: 'none', border: 'none', borderRadius: '8px', padding: '4px 5px', fontSize: '11.5px', fontWeight: '600', color: 'var(--text-tertiary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                    >
-                      초기화
-                    </button>
-                  )}
                   {multiCandidates.length > 0 && (
                     <button
                       type="button"
@@ -1537,6 +1523,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                           opacity: cand.selected ? 1 : 0.65,
                         }}
                       >
+                        {/* 1줄: 체크 + 썸네일 + 넓은 이름 입력 + 삭제 */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <input
                             type="checkbox"
@@ -1559,8 +1546,8 @@ export const AddTab: React.FC<AddTabProps> = ({
                               }}
                               title="탭하여 사진 크게 보기"
                               style={{
-                                width: '38px',
-                                height: '38px',
+                                width: '40px',
+                                height: '40px',
                                 borderRadius: '8px',
                                 objectFit: 'cover',
                                 flexShrink: 0,
@@ -1583,66 +1570,75 @@ export const AddTab: React.FC<AddTabProps> = ({
                               minWidth: 0,
                               border: '1px solid var(--border-medium)',
                               borderRadius: '8px',
-                              padding: '6px 9px',
-                              fontSize: '13.5px',
+                              padding: '7px 10px',
+                              fontSize: '14px',
                               fontWeight: '600',
                               background: '#fff',
                               color: 'var(--text-primary)',
                             }}
                           />
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                            <button
-                              type="button"
-                              onClick={() => setMultiCandidates(prev => prev.map(c => c.id === cand.id ? { ...c, quantity: Math.max(1, c.quantity - 1) } : c))}
-                              style={{ width: '24px', height: '24px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: '#fff', fontWeight: '700', cursor: 'pointer', padding: 0 }}
-                            >
-                              -
-                            </button>
-                            <span style={{ fontSize: '12.5px', fontWeight: '700', minWidth: '18px', textAlign: 'center' }}>{cand.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() => setMultiCandidates(prev => prev.map(c => c.id === cand.id ? { ...c, quantity: Math.min(99, c.quantity + 1) } : c))}
-                              style={{ width: '24px', height: '24px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: '#fff', fontWeight: '700', cursor: 'pointer', padding: 0 }}
-                            >
-                              +
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            title="상세 옵션 편집 (유통기한·태그·메모)"
-                            onClick={() => {
-                              triggerHaptic('tap');
-                              setEditingMultiTagInput('');
-                              setEditingMultiCandidateId(cand.id);
-                            }}
-                            style={{
-                              background: (cand.hasExpiration || cand.description?.trim() || cand.isPrivate)
-                                ? 'rgba(49, 130, 246, 0.1)'
-                                : '#f3f4f6',
-                              border: 'none',
-                              borderRadius: '7px',
-                              color: (cand.hasExpiration || cand.description?.trim() || cand.isPrivate)
-                                ? 'var(--toss-blue)'
-                                : 'var(--text-secondary)',
-                              cursor: 'pointer',
-                              width: '26px',
-                              height: '26px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <SlidersHorizontal size={13} />
-                          </button>
                           <button
                             type="button"
                             title="항목 제거"
                             onClick={() => setMultiCandidates(prev => prev.filter(c => c.id !== cand.id))}
-                            style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '2px', display: 'flex' }}
+                            style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '4px', display: 'flex', flexShrink: 0 }}
                           >
-                            <X size={15} />
+                            <X size={16} />
                           </button>
+                        </div>
+
+                        {/* 2줄: 수량 조절 + 상세 옵션 버튼 + 배지/태그 */}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', paddingLeft: '25px', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#fff', border: '1px solid var(--border-light)', borderRadius: '8px', padding: '2px 4px' }}>
+                              <button
+                                type="button"
+                                onClick={() => setMultiCandidates(prev => prev.map(c => c.id === cand.id ? { ...c, quantity: Math.max(1, c.quantity - 1) } : c))}
+                                style={{ width: '22px', height: '22px', borderRadius: '6px', border: 'none', background: '#f3f4f6', fontWeight: '700', cursor: 'pointer', padding: 0, fontSize: '13px' }}
+                              >
+                                -
+                              </button>
+                              <span style={{ fontSize: '12.5px', fontWeight: '700', minWidth: '20px', textAlign: 'center' }}>{cand.quantity}</span>
+                              <button
+                                type="button"
+                                onClick={() => setMultiCandidates(prev => prev.map(c => c.id === cand.id ? { ...c, quantity: Math.min(99, c.quantity + 1) } : c))}
+                                style={{ width: '22px', height: '22px', borderRadius: '6px', border: 'none', background: '#f3f4f6', fontWeight: '700', cursor: 'pointer', padding: 0, fontSize: '13px' }}
+                              >
+                                +
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              title="상세 옵션 편집 (유통기한·태그·메모)"
+                              onClick={() => {
+                                triggerHaptic('tap');
+                                setEditingMultiTagInput('');
+                                setEditingMultiCandidateId(cand.id);
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '4px 8px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: (cand.hasExpiration || cand.description?.trim() || cand.isPrivate)
+                                  ? 'rgba(49, 130, 246, 0.1)'
+                                  : '#eef1f5',
+                                color: (cand.hasExpiration || cand.description?.trim() || cand.isPrivate)
+                                  ? 'var(--toss-blue)'
+                                  : 'var(--text-secondary)',
+                                fontSize: '11.5px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              <SlidersHorizontal size={12} />
+                              <span>상세 옵션</span>
+                            </button>
+                          </div>
                         </div>
 
                         {(cand.tags.length > 0 || isDupInSection || cand.hasExpiration || cand.isPrivate || cand.description?.trim()) && (
@@ -2409,7 +2405,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                     className="btn-secondary"
                     style={{ flex: 1.4, minHeight: '44px', height: 'auto', fontSize: '13.5px', fontWeight: '700' }}
                   >
-                    {isShowingCrop ? '전체 사진으로 변경' : '크롭 사진 다시 사용'}
+                    {isShowingCrop ? '전체 사진으로 변경' : '개별 사진 다시 사용'}
                   </button>
                 )}
                 <button
