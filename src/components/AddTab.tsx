@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Camera, Plus, X, Tag, Loader2, Check, ChevronDown, ChevronUp, ChevronRight, Sparkles, AlertCircle } from 'lucide-react';
+import { Camera, Plus, X, Tag, Loader2, Check, ChevronDown, ChevronUp, ChevronRight, Sparkles, AlertCircle, SlidersHorizontal } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import { ImagePickerBottomSheet } from './ImagePickerBottomSheet';
 import BottomSheet from './BottomSheet';
@@ -119,6 +119,10 @@ export const AddTab: React.FC<AddTabProps> = ({
     croppedFile?: File | null;
     croppedPreview?: string | null;
     useSharedOverride?: boolean;
+    description?: string;
+    hasExpiration?: boolean;
+    expirationDate?: string;
+    isPrivate?: boolean;
   };
   const [addMode, setAddMode] = useState<'single' | 'multi'>('single');
   const [multiImageFile, setMultiImageFile] = useState<File | null>(null);
@@ -128,6 +132,8 @@ export const AddTab: React.FC<AddTabProps> = ({
   const [multiPhotoMode, setMultiPhotoMode] = useState<'crop' | 'shared' | 'none'>('crop');
   const [isSavingMulti, setIsSavingMulti] = useState(false);
   const [previewMultiCandidateId, setPreviewMultiCandidateId] = useState<string | null>(null);
+  const [editingMultiCandidateId, setEditingMultiCandidateId] = useState<string | null>(null);
+  const [editingMultiTagInput, setEditingMultiTagInput] = useState('');
 
   // 마지막 사용 위치 로컬스토리지 헬퍼
   const getLastUsedLocation = () => {
@@ -863,12 +869,12 @@ export const AddTab: React.FC<AddTabProps> = ({
         await createItem(
           selectedSectionId,
           candidate.name.trim(),
-          undefined,
+          candidate.description?.trim() || undefined,
           resolvedImageUrls[i],
           Math.max(1, candidate.quantity || 1),
           candidate.tags,
-          null,
-          false
+          candidate.hasExpiration ? (candidate.expirationDate || null) : null,
+          isOwner ? Boolean(candidate.isPrivate) : false
         );
       }
 
@@ -1603,6 +1609,34 @@ export const AddTab: React.FC<AddTabProps> = ({
                           </div>
                           <button
                             type="button"
+                            title="상세 옵션 편집 (유통기한·태그·메모)"
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              setEditingMultiTagInput('');
+                              setEditingMultiCandidateId(cand.id);
+                            }}
+                            style={{
+                              background: (cand.hasExpiration || cand.description?.trim() || cand.isPrivate)
+                                ? 'rgba(49, 130, 246, 0.1)'
+                                : '#f3f4f6',
+                              border: 'none',
+                              borderRadius: '7px',
+                              color: (cand.hasExpiration || cand.description?.trim() || cand.isPrivate)
+                                ? 'var(--toss-blue)'
+                                : 'var(--text-secondary)',
+                              cursor: 'pointer',
+                              width: '26px',
+                              height: '26px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <SlidersHorizontal size={13} />
+                          </button>
+                          <button
+                            type="button"
                             title="항목 제거"
                             onClick={() => setMultiCandidates(prev => prev.filter(c => c.id !== cand.id))}
                             style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '2px', display: 'flex' }}
@@ -1611,11 +1645,26 @@ export const AddTab: React.FC<AddTabProps> = ({
                           </button>
                         </div>
 
-                        {(cand.tags.length > 0 || isDupInSection) && (
+                        {(cand.tags.length > 0 || isDupInSection || cand.hasExpiration || cand.isPrivate || cand.description?.trim()) && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', paddingLeft: '25px' }}>
                             {isDupInSection && (
                               <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#b45309', background: '#fef3c7', padding: '1px 6px', borderRadius: '6px' }}>
                                 ⚠️ 같은 위치에 이미 있음
+                              </span>
+                            )}
+                            {cand.hasExpiration && cand.expirationDate && (
+                              <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#0369a1', background: '#e0f2fe', padding: '1px 6px', borderRadius: '6px' }}>
+                                📅 {cand.expirationDate}
+                              </span>
+                            )}
+                            {cand.isPrivate && (
+                              <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#6d28d9', background: '#ede9fe', padding: '1px 6px', borderRadius: '6px' }}>
+                                🔒 나만 보기
+                              </span>
+                            )}
+                            {cand.description?.trim() && (
+                              <span style={{ fontSize: '10.5px', fontWeight: '600', color: '#4b5563', background: '#f3f4f6', padding: '1px 6px', borderRadius: '6px' }}>
+                                📝 메모
                               </span>
                             )}
                             {cand.tags.map((tag, tIdx) => (
@@ -2371,6 +2420,157 @@ export const AddTab: React.FC<AddTabProps> = ({
                 >
                   확인
                 </button>
+              </div>
+            </div>
+          );
+        })()}
+      </BottomSheet>
+
+      {/* [Phase 3 Step 4] 다중 등록 항목별 상세 옵션 편집 바텀시트 (단건 모든 옵션 동일 지원) */}
+      <BottomSheet
+        isOpen={Boolean(editingMultiCandidateId)}
+        onClose={() => setEditingMultiCandidateId(null)}
+        title={(() => {
+          const target = multiCandidates.find(c => c.id === editingMultiCandidateId);
+          return `${target?.name?.trim() || '물건'} 상세 옵션`;
+        })()}
+        footer={
+          <button
+            type="button"
+            onClick={() => {
+              const uncommittedTag = editingMultiTagInput.trim();
+              if (uncommittedTag && editingMultiCandidateId) {
+                setMultiCandidates(prev =>
+                  prev.map(c =>
+                    c.id === editingMultiCandidateId && !c.tags.includes(uncommittedTag)
+                      ? { ...c, tags: [...c.tags, uncommittedTag] }
+                      : c
+                  )
+                );
+              }
+              setEditingMultiTagInput('');
+              setEditingMultiCandidateId(null);
+            }}
+            className="btn-primary"
+            style={{ width: '100%', minHeight: '46px', height: 'auto', fontSize: '15px', fontWeight: '700' }}
+          >
+            적용 완료
+          </button>
+        }
+      >
+        {(() => {
+          const target = multiCandidates.find(c => c.id === editingMultiCandidateId);
+          if (!target) return null;
+          const updateTarget = (patch: Partial<MultiDraftItem>) => {
+            setMultiCandidates(prev => prev.map(c => c.id === target.id ? { ...c, ...patch } : c));
+          };
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '4px 0 8px 0' }}>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label className="form-label" style={{ fontSize: '13.5px', marginBottom: '6px' }}>물건 이름 *</label>
+                <input
+                  type="text"
+                  className="input-text"
+                  value={target.name}
+                  placeholder="물건 이름 입력"
+                  onChange={(e) => updateTarget({ name: e.target.value })}
+                />
+              </div>
+
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '10px 14px',
+                background: 'var(--bg-subtle)',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-medium)',
+              }}>
+                <span style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>수량</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={() => updateTarget({ quantity: Math.max(1, target.quantity - 1) })}
+                    style={{ width: '30px', height: '30px', borderRadius: '50%', border: '1px solid var(--border-medium)', background: '#fff', color: 'var(--toss-blue)', fontWeight: '700', cursor: 'pointer', padding: 0 }}
+                  >
+                    -
+                  </button>
+                  <span style={{ fontSize: '15px', fontWeight: '700', minWidth: '22px', textAlign: 'center' }}>{target.quantity}</span>
+                  <button
+                    type="button"
+                    onClick={() => updateTarget({ quantity: Math.min(99, target.quantity + 1) })}
+                    style={{ width: '30px', height: '30px', borderRadius: '50%', border: '1px solid var(--border-medium)', background: '#fff', color: 'var(--toss-blue)', fontWeight: '700', cursor: 'pointer', padding: 0 }}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <ExpirationDateField
+                hasExpiration={Boolean(target.hasExpiration)}
+                expirationDate={target.expirationDate || ''}
+                onChangeHasExpiration={(next) => updateTarget({ hasExpiration: next })}
+                onChangeExpirationDate={(nextDate) => updateTarget({ expirationDate: nextDate })}
+              />
+
+              {ENABLE_FAMILY_SYNC && isOwner && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '12px 14px',
+                  background: 'var(--bg-subtle)',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-medium)',
+                }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>
+                      🔒 개인 물건 (가족 공유 시 숨기기)
+                    </span>
+                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
+                      체크하면 나에게만 보이고 가족 참가자에게는 숨겨집니다.
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(target.isPrivate)}
+                    onChange={(e) => {
+                      triggerHaptic('tickWeak');
+                      updateTarget({ isPrivate: e.target.checked });
+                    }}
+                    style={{ cursor: 'pointer', width: '18px', height: '18px', flexShrink: 0 }}
+                  />
+                </div>
+              )}
+
+              <TagEditorField
+                tags={target.tags}
+                tagInput={editingMultiTagInput}
+                allTags={allTags}
+                onChangeTags={(nextTags) => updateTarget({ tags: nextTags })}
+                onChangeTagInput={setEditingMultiTagInput}
+              />
+
+              <div
+                className="form-group"
+                style={{
+                  marginBottom: 0,
+                  padding: '12px 14px',
+                  background: 'var(--bg-subtle)',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-medium)',
+                }}
+              >
+                <label className="form-label" style={{ fontSize: '14px', marginBottom: '8px' }}>설명 및 메모</label>
+                <textarea
+                  className="input-text"
+                  style={{ minHeight: '72px', resize: 'vertical', background: '#fff' }}
+                  placeholder="물건에 대한 설명이나 메모를 남겨보세요."
+                  value={target.description || ''}
+                  onChange={(e) => updateTarget({ description: e.target.value })}
+                />
               </div>
             </div>
           );
