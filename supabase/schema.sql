@@ -105,12 +105,32 @@ alter table public.items
 create index if not exists idx_items_group_deleted_at
     on public.items (group_id, deleted_at);
 
--- 트리거 재등록
+-- 트리거 재등록 (꺼냄 상태 토글만 변경된 경우에는 updated_at을 갱신하지 않음)
+create or replace function update_items_updated_at_column()
+returns trigger as $$
+begin
+    if new.section_id is distinct from old.section_id
+       or new.name is distinct from old.name
+       or new.description is distinct from old.description
+       or new.image_url is distinct from old.image_url
+       or new.quantity is distinct from old.quantity
+       or new.tags is distinct from old.tags
+       or new.expiration_date is distinct from old.expiration_date
+       or new.is_private is distinct from old.is_private
+       or new.deleted_at is distinct from old.deleted_at then
+        new.updated_at = timezone('utc'::text, now());
+    else
+        new.updated_at = old.updated_at;
+    end if;
+    return new;
+end;
+$$ language plpgsql;
+
 drop trigger if exists trigger_update_items_updated_at on public.items;
 create trigger trigger_update_items_updated_at
     before update on public.items
     for each row
-    execute function update_updated_at_column();
+    execute function update_items_updated_at_column();
 
 -- =========================================================================
 -- 9. Row Level Security (RLS) 설정 및 정책 안전 생성

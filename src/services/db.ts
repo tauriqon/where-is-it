@@ -2568,10 +2568,13 @@ export const dbService = {
         const idx = list.findIndex(it => it.id === id);
         if (idx === -1) throw new Error('Item not found');
 
+        const isCheckOutOnlyUpdate = Object.keys(updates).every(
+          (k) => k === 'is_checked_out' || k === 'checked_out_by'
+        );
         const updatedItem: Item = {
           ...list[idx],
           ...updates,
-          updated_at: new Date().toISOString(),
+          updated_at: isCheckOutOnlyUpdate ? list[idx].updated_at : new Date().toISOString(),
         };
         list[idx] = updatedItem;
         setLocal(STORAGE_KEYS.ITEMS, list);

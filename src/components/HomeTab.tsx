@@ -70,7 +70,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   })();
 
   // 최근 정리한(등록 또는 수정) 물건 찾기 (최신순, 기본 6개 / 다중 등록 시 유동 확장)
+  // 지금 꺼내 둔 물건은 상단 브리핑 섹션에 별도 노출되므로 중복 제외
   const recentActivityItems = [...items]
+    .filter((item) => !item.is_checked_out)
     .map((item) => {
       const createdTime = new Date(item.created_at).getTime();
       const updatedTime = item.updated_at ? new Date(item.updated_at).getTime() : 0;
