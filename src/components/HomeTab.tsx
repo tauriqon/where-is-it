@@ -421,7 +421,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 key={`checkedout-${item.id}`}
                 onClick={() => {
                   triggerHaptic('tap');
-                  setSelectedItem(item);
+                  setViewItemId(item.id);
+                  setIsItemDetailOpen(true);
                 }}
                 style={{
                   display: 'flex',
