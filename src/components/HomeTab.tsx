@@ -459,7 +459,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       )}
                     </div>
                     <div style={{ fontSize: '11.5px', color: '#c2410c', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '1px' }}>
-                      원래 위치: {getLocationPath(item.section_id)}
+                      원래 위치: {getItemPath(item.section_id)}
                     </div>
                   </div>
                 </div>
