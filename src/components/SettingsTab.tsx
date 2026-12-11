@@ -107,7 +107,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const { 
     spaces, storages, sections, items, trashedItems,
     createSpace, createStorage, createSection,
-    deleteLocationWithGuard,
+    deleteLocationWithGuard, moveItemsToSection,
     updateSpace, updateStorage, updateSection,
     restoreItem, permanentlyDeleteItem, emptyTrash,
     uploadImage,
@@ -124,23 +124,37 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     id: string;
     name: string;
     pathLabel: string;
-    storageCount: number;
-    sectionCount: number;
-    itemCount: number;
-    isUnclassifiedTarget: boolean;
   } | null>(null);
+  const [deleteGuardStep, setDeleteGuardStep] = useState<'options' | 'move'>('options');
+  const [selectedMoveItemIds, setSelectedMoveItemIds] = useState<string[]>([]);
+  const [moveTargetSpaceId, setMoveTargetSpaceId] = useState('');
+  const [moveTargetStorageId, setMoveTargetStorageId] = useState('');
+  const [moveTargetSectionId, setMoveTargetSectionId] = useState('');
   const [isDeletingLocation, setIsDeletingLocation] = useState(false);
+
+  const closeDeleteGuard = () => {
+    if (isDeletingLocation) return;
+    setDeleteGuardTarget(null);
+    setDeleteGuardStep('options');
+    setSelectedMoveItemIds([]);
+    setMoveTargetSpaceId('');
+    setMoveTargetStorageId('');
+    setMoveTargetSectionId('');
+  };
 
   useEffect(() => {
     if (!registerBackHandler || !deleteGuardTarget) return;
     const unregister = registerBackHandler(() => {
-      if (!isDeletingLocation) {
-        setDeleteGuardTarget(null);
+      if (isDeletingLocation) return true;
+      if (deleteGuardStep === 'move') {
+        setDeleteGuardStep('options');
+        return true;
       }
+      closeDeleteGuard();
       return true;
     });
     return unregister;
-  }, [registerBackHandler, deleteGuardTarget, isDeletingLocation]);
+  }, [registerBackHandler, deleteGuardTarget, deleteGuardStep, isDeletingLocation]);
 
   // [보관위치 관리] 통합 새 보관위치 추가 바텀시트 상태 (등록/수정과 동일한 EditLocationPicker 사용)
   const [isAddLocationSheetOpen, setIsAddLocationSheetOpen] = useState(false);
@@ -960,32 +974,68 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   // ==========================================
   // [삭제] 공간/수납처/세부위치 삭제 처리 (Phase 3 Step 7 보존 가드 적용)
   // ==========================================
-  const isPartOfUnclassified = (type: 'space' | 'storage' | 'section', id: string): boolean => {
-    const uncSpace = spaces.find((s) => s.name.trim() === '미분류');
-    if (!uncSpace) return false;
-    if (type === 'space') return id === uncSpace.id;
-    if (type === 'storage') {
-      const st = storages.find((s) => s.id === id);
-      return st?.space_id === uncSpace.id;
+  const getAffectedScope = (type: 'space' | 'storage' | 'section', id: string) => {
+    let childStorageIds: string[] = [];
+    let childSectionIds: string[] = [];
+    if (type === 'space') {
+      childStorageIds = storages.filter((st) => st.space_id === id).map((st) => st.id);
+      childSectionIds = sections
+        .filter((sec) => childStorageIds.includes(sec.storage_id))
+        .map((sec) => sec.id);
+    } else if (type === 'storage') {
+      childSectionIds = sections.filter((sec) => sec.storage_id === id).map((sec) => sec.id);
+    } else {
+      childSectionIds = [id];
     }
-    const sec = sections.find((s) => s.id === id);
-    const st = storages.find((s) => s.id === sec?.storage_id);
-    return st?.space_id === uncSpace.id;
+    const childItems = items.filter((it) => childSectionIds.includes(it.section_id));
+    return {
+      storageCount: childStorageIds.length,
+      sectionCount: type === 'section' ? 0 : childSectionIds.length,
+      affectedSectionIds: childSectionIds,
+      affectedItems: childItems,
+    };
   };
 
-  const handleConfirmLocationDelete = async (mode: 'unclassified' | 'trash' | 'empty') => {
+  const openMoveStepInDeleteGuard = (affectedSectionIds: string[], affectedItemIds: string[]) => {
+    const validSections = sections.filter((sec) => !affectedSectionIds.includes(sec.id));
+    if (validSections.length === 0) {
+      showToast('옮길 수 있는 다른 보관 위치가 없어요.', 2500, 'info');
+      return;
+    }
+    // 첫 번째 유효한 목표 위치를 기본 선택
+    const firstValidSec = validSections[0];
+    const firstValidStorage = storages.find((st) => st.id === firstValidSec.storage_id);
+    const firstValidSpaceId = firstValidStorage?.space_id || '';
+    setMoveTargetSpaceId(firstValidSpaceId);
+    setMoveTargetStorageId(firstValidStorage?.id || '');
+    setMoveTargetSectionId(firstValidSec.id);
+    setSelectedMoveItemIds(affectedItemIds);
+    setDeleteGuardStep('move');
+  };
+
+  const handleConfirmLocationDelete = async (
+    mode: 'move' | 'trash' | 'empty',
+    targetSectionId?: string
+  ) => {
     if (!deleteGuardTarget || isDeletingLocation) return;
     const { type, id, name } = deleteGuardTarget;
     triggerHaptic('tap');
     setIsDeletingLocation(true);
     try {
-      const { movedCount, trashedCount } = await deleteLocationWithGuard(type, id, mode);
+      const { movedCount, trashedCount } = await deleteLocationWithGuard(
+        type,
+        id,
+        mode,
+        targetSectionId
+      );
       setDeleteGuardTarget(null);
+      setDeleteGuardStep('options');
+      setSelectedMoveItemIds([]);
       triggerHaptic('success');
-      if (mode === 'unclassified' && movedCount > 0) {
-        showToast(`📦 "${name}" 삭제 완료! 물건 ${movedCount}개를 '미분류'로 옮겼어요.`, 3000, 'success');
+      if (mode === 'move' && movedCount > 0) {
+        showToast(`📦 물건 ${movedCount}개를 옮기고 "${name}" 위치를 삭제했어요.`, 3000, 'success');
       } else if (mode === 'trash' && trashedCount > 0) {
-        showToast(`🗑️ "${name}" 삭제 완료! 물건 ${trashedCount}개를 30일 휴지통으로 보냈어요.`, 3000, 'info');
+        showToast(`🗑️ 물건 ${trashedCount}개를 30일 휴지통으로 보내고 "${name}" 위치를 삭제했어요.`, 3000, 'info');
       } else {
         showToast(`✅ "${name}" 위치를 삭제했어요.`, 2200, 'success');
       }
@@ -997,32 +1047,49 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     }
   };
 
+  const handlePartialMoveItems = async (remainingAfterMoveIds: string[]) => {
+    if (!deleteGuardTarget || isDeletingLocation) return;
+    if (selectedMoveItemIds.length === 0 || !moveTargetSectionId) return;
+    triggerHaptic('tap');
+    setIsDeletingLocation(true);
+    try {
+      const movedCount = await moveItemsToSection(selectedMoveItemIds, moveTargetSectionId);
+      triggerHaptic('success');
+      const targetSec = sections.find((s) => s.id === moveTargetSectionId);
+      showToast(
+        `📦 물건 ${movedCount}개를 "${targetSec?.name || '선택한 위치'}"로 옮겼어요.`,
+        2600,
+        'success'
+      );
+      if (remainingAfterMoveIds.length === 0) {
+        setSelectedMoveItemIds([]);
+        setDeleteGuardStep('options');
+      } else {
+        setSelectedMoveItemIds(remainingAfterMoveIds);
+      }
+    } catch (err: any) {
+      triggerHaptic('warning');
+      showToast(err?.message || '물건 이동에 실패했어요. 잠시 후 다시 시도해 주세요.', 3000, 'warning');
+    } finally {
+      setIsDeletingLocation(false);
+    }
+  };
+
   const handleDeleteSpace = async (id: string, name: string) => {
     if (!canManageStructure) {
       showToast('보관위치 삭제는 보관소 소유자만 할 수 있어요.', 2500, 'info');
       return;
     }
-    const childStorages = storages.filter((st) => st.space_id === id);
-    const childStorageIds = childStorages.map((st) => st.id);
-    const childSections = sections.filter((sec) => childStorageIds.includes(sec.storage_id));
-    const childSectionIds = childSections.map((sec) => sec.id);
-    const childItems = items.filter((item) => childSectionIds.includes(item.section_id));
+    const scope = getAffectedScope('space', id);
 
-    const storageCount = childStorages.length;
-    const sectionCount = childSections.length;
-    const itemCount = childItems.length;
-
-    if (storageCount > 0 || sectionCount > 0 || itemCount > 0) {
+    if (scope.storageCount > 0 || scope.sectionCount > 0 || scope.affectedItems.length > 0) {
       triggerHaptic('tap');
+      setDeleteGuardStep('options');
       setDeleteGuardTarget({
         type: 'space',
         id,
         name,
         pathLabel: name,
-        storageCount,
-        sectionCount,
-        itemCount,
-        isUnclassifiedTarget: isPartOfUnclassified('space', id),
       });
       return;
     }
@@ -1044,24 +1111,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     }
     const targetStorage = storages.find((st) => st.id === id);
     const parentSpace = spaces.find((sp) => sp.id === targetStorage?.space_id);
-    const childSections = sections.filter((sec) => sec.storage_id === id);
-    const childSectionIds = childSections.map((sec) => sec.id);
-    const childItems = items.filter((item) => childSectionIds.includes(item.section_id));
+    const scope = getAffectedScope('storage', id);
 
-    const sectionCount = childSections.length;
-    const itemCount = childItems.length;
-
-    if (sectionCount > 0 || itemCount > 0) {
+    if (scope.sectionCount > 0 || scope.affectedItems.length > 0) {
       triggerHaptic('tap');
+      setDeleteGuardStep('options');
       setDeleteGuardTarget({
         type: 'storage',
         id,
         name,
         pathLabel: parentSpace ? `${parentSpace.name} > ${name}` : name,
-        storageCount: 0,
-        sectionCount,
-        itemCount,
-        isUnclassifiedTarget: isPartOfUnclassified('storage', id),
       });
       return;
     }
@@ -1084,21 +1143,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     const targetSection = sections.find((sec) => sec.id === id);
     const parentStorage = storages.find((st) => st.id === targetSection?.storage_id);
     const parentSpace = spaces.find((sp) => sp.id === parentStorage?.space_id);
-    const childItems = items.filter((item) => item.section_id === id);
-    const itemCount = childItems.length;
+    const scope = getAffectedScope('section', id);
 
-    if (itemCount > 0) {
+    if (scope.affectedItems.length > 0) {
       triggerHaptic('tap');
       const pathParts = [parentSpace?.name, parentStorage?.name, name].filter(Boolean);
+      setDeleteGuardStep('options');
       setDeleteGuardTarget({
         type: 'section',
         id,
         name,
         pathLabel: pathParts.join(' > '),
-        storageCount: 0,
-        sectionCount: 0,
-        itemCount,
-        isUnclassifiedTarget: isPartOfUnclassified('section', id),
       });
       return;
     }
@@ -5236,17 +5291,310 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           );
         })()}
       </BottomSheet>
-      {/* [Phase 3 Step 7] 상위 보관위치 삭제 시 하위 물건 보존 가드 바텀시트 */}
+      {/* [Phase 3 Step 7] 상위 보관위치 삭제 시 하위 물건 보존 가드 바텀시트 (물건 선택·분배 이동 지원) */}
       <BottomSheet
         isOpen={Boolean(deleteGuardTarget)}
-        onClose={() => {
-          if (!isDeletingLocation) setDeleteGuardTarget(null);
-        }}
-        title="보관위치 삭제 옵션"
+        onClose={closeDeleteGuard}
+        title={deleteGuardStep === 'move' ? '물건 옮기고 위치 삭제' : '보관위치 삭제 옵션'}
       >
         {deleteGuardTarget && (() => {
-          const { type, pathLabel, storageCount, sectionCount, itemCount, isUnclassifiedTarget } = deleteGuardTarget;
+          const { type, id, pathLabel } = deleteGuardTarget;
           const typeLabel = type === 'space' ? '공간' : type === 'storage' ? '수납처' : '세부 위치';
+          const { storageCount, sectionCount, affectedSectionIds, affectedItems } = getAffectedScope(type, id);
+          const itemCount = affectedItems.length;
+
+          // 삭제 대상에 포함되지 않은 유효한 목표 세부위치/수납처/공간 목록
+          const validTargetSections = sections.filter((sec) => !affectedSectionIds.includes(sec.id));
+          const validTargetStorageIds = new Set(validTargetSections.map((sec) => sec.storage_id));
+          const validTargetStorages = storages.filter((st) => validTargetStorageIds.has(st.id));
+          const validTargetSpaceIds = new Set(validTargetStorages.map((st) => st.space_id));
+          const validTargetSpaces = spaces.filter((sp) => validTargetSpaceIds.has(sp.id));
+          const hasOtherDestination = validTargetSections.length > 0;
+
+          if (deleteGuardStep === 'move' && itemCount > 0) {
+            const storagesInSelectedSpace = validTargetStorages.filter(
+              (st) => st.space_id === moveTargetSpaceId
+            );
+            const sectionsInSelectedStorage = validTargetSections.filter(
+              (sec) => sec.storage_id === moveTargetStorageId
+            );
+
+            const validSelectedIds = selectedMoveItemIds.filter((selId) =>
+              affectedItems.some((it) => it.id === selId)
+            );
+            const isAllSelected = validSelectedIds.length === itemCount && itemCount > 0;
+            const remainingAfterMoveIds = affectedItems
+              .filter((it) => !validSelectedIds.includes(it.id))
+              .map((it) => it.id);
+
+            const toggleItemSelection = (itemId: string) => {
+              triggerHaptic('tickWeak');
+              setSelectedMoveItemIds((prev) =>
+                prev.includes(itemId) ? prev.filter((x) => x !== itemId) : [...prev, itemId]
+              );
+            };
+
+            const toggleSelectAll = () => {
+              triggerHaptic('tickWeak');
+              if (isAllSelected) {
+                setSelectedMoveItemIds([]);
+              } else {
+                setSelectedMoveItemIds(affectedItems.map((it) => it.id));
+              }
+            };
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '8px' }}>
+                {/* 1. 옮길 물건 체크리스트 */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <span style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                      남은 물건 ({validSelectedIds.length}/{itemCount} 선택)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={toggleSelectAll}
+                      style={{
+                        border: 'none',
+                        background: '#f1f5f9',
+                        color: 'var(--text-secondary)',
+                        fontSize: '12px',
+                        fontWeight: '700',
+                        padding: '4px 10px',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isAllSelected ? '전체 해제' : '전체 선택'}
+                    </button>
+                  </div>
+
+                  <div style={{
+                    maxHeight: '190px',
+                    overflowY: 'auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                    padding: '4px 2px',
+                  }}>
+                    {affectedItems.map((it) => {
+                      const checked = validSelectedIds.includes(it.id);
+                      return (
+                        <button
+                          key={`move-item-${it.id}`}
+                          type="button"
+                          onClick={() => toggleItemSelection(it.id)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '10px',
+                            padding: '8px 10px',
+                            borderRadius: '11px',
+                            border: checked ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-light)',
+                            background: checked ? 'rgba(49, 130, 246, 0.05)' : '#ffffff',
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <div style={{
+                            width: '20px',
+                            height: '20px',
+                            borderRadius: '6px',
+                            border: checked ? 'none' : '1.5px solid #cbd5e1',
+                            background: checked ? 'var(--toss-blue)' : '#ffffff',
+                            color: '#ffffff',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}>
+                            {checked && <Check size={13} strokeWidth={3} />}
+                          </div>
+                          {it.image_url ? (
+                            <img
+                              src={it.image_url}
+                              alt={it.name}
+                              style={{ width: '30px', height: '30px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0, background: '#f8fafc' }}
+                            />
+                          ) : (
+                            <div style={{ width: '30px', height: '30px', borderRadius: '6px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '15px', flexShrink: 0 }}>
+                              📦
+                            </div>
+                          )}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {it.name}
+                              {it.quantity > 1 && (
+                                <span style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginLeft: '5px', fontWeight: '600' }}>
+                                  x{it.quantity}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '4px' }}>
+                    💡 일부만 선택해 여러 위치로 나눠 옮길 수도 있어요.
+                  </div>
+                </div>
+
+                {/* 2. 옮길 목표 위치 선택 (3단계) */}
+                <div style={{
+                  padding: '12px',
+                  borderRadius: '14px',
+                  background: '#f8fafc',
+                  border: '1px solid var(--border-light)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}>
+                  <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                    📍 옮길 위치 선택
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
+                    {/* 공간 선택 */}
+                    <select
+                      value={moveTargetSpaceId}
+                      onChange={(e) => {
+                        const nextSpaceId = e.target.value;
+                        setMoveTargetSpaceId(nextSpaceId);
+                        const nextStorages = validTargetStorages.filter((st) => st.space_id === nextSpaceId);
+                        const firstSt = nextStorages[0];
+                        setMoveTargetStorageId(firstSt?.id || '');
+                        const nextSecs = firstSt
+                          ? validTargetSections.filter((sec) => sec.storage_id === firstSt.id)
+                          : [];
+                        setMoveTargetSectionId(nextSecs[0]?.id || '');
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border-medium)',
+                        background: '#ffffff',
+                        fontSize: '13.5px',
+                        fontWeight: '600',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {validTargetSpaces.map((sp) => (
+                        <option key={sp.id} value={sp.id}>
+                          공간: {sp.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* 수납처 선택 */}
+                    <select
+                      value={moveTargetStorageId}
+                      onChange={(e) => {
+                        const nextStorageId = e.target.value;
+                        setMoveTargetStorageId(nextStorageId);
+                        const nextSecs = validTargetSections.filter((sec) => sec.storage_id === nextStorageId);
+                        setMoveTargetSectionId(nextSecs[0]?.id || '');
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border-medium)',
+                        background: '#ffffff',
+                        fontSize: '13.5px',
+                        fontWeight: '600',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {storagesInSelectedSpace.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          수납처: {st.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* 세부 위치 선택 */}
+                    <select
+                      value={moveTargetSectionId}
+                      onChange={(e) => setMoveTargetSectionId(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        border: '1.5px solid var(--toss-blue)',
+                        background: '#ffffff',
+                        fontSize: '13.5px',
+                        fontWeight: '700',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {sectionsInSelectedStorage.map((sec) => (
+                        <option key={sec.id} value={sec.id}>
+                          세부 위치: {sec.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* 3. 하단 액션 버튼 */}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    disabled={isDeletingLocation}
+                    onClick={() => setDeleteGuardStep('options')}
+                    style={{
+                      flex: 0.9,
+                      padding: '13px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: '#f1f5f9',
+                      color: 'var(--text-secondary)',
+                      fontSize: '14px',
+                      fontWeight: '700',
+                      cursor: isDeletingLocation ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    이전으로
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeletingLocation || validSelectedIds.length === 0 || !moveTargetSectionId}
+                    onClick={() => {
+                      if (isAllSelected) {
+                        void handleConfirmLocationDelete('move', moveTargetSectionId);
+                      } else {
+                        void handlePartialMoveItems(remainingAfterMoveIds);
+                      }
+                    }}
+                    style={{
+                      flex: 1.8,
+                      padding: '13px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: 'var(--toss-blue)',
+                      color: '#ffffff',
+                      fontSize: '14px',
+                      fontWeight: '700',
+                      cursor: isDeletingLocation || validSelectedIds.length === 0 || !moveTargetSectionId
+                        ? 'not-allowed'
+                        : 'pointer',
+                      opacity: isDeletingLocation || validSelectedIds.length === 0 || !moveTargetSectionId
+                        ? 0.5
+                        : 1,
+                    }}
+                  >
+                    {isDeletingLocation
+                      ? '이동 중...'
+                      : isAllSelected
+                        ? `${validSelectedIds.length}개 옮기고 위치 삭제`
+                        : `선택한 ${validSelectedIds.length}개 먼저 옮기기`}
+                  </button>
+                </div>
+              </div>
+            );
+          }
 
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '8px' }}>
@@ -5279,30 +5627,30 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
                 <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                   {itemCount > 0
-                    ? '하위 물건을 어떻게 처리할지 선택하면 한 번에 안전하게 정리해 드려요.'
-                    : '하위에 등록된 물건은 없고 빈 위치만 남아 있어요. 함께 삭제할까요?'}
+                    ? '하위 물건을 다른 위치로 옮기거나 휴지통으로 보낸 뒤 안전하게 삭제할 수 있어요.'
+                    : '하위에 등록된 물건이 모두 비워졌어요. 이제 이 위치를 삭제할까요?'}
                 </div>
               </div>
 
               {itemCount > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {/* 옵션 1: 미분류로 안전 이동 후 위치 삭제 (추천) */}
+                  {/* 옵션 1: 다른 위치로 선택·분배 이동 후 위치 삭제 (추천) */}
                   <button
                     type="button"
-                    disabled={isDeletingLocation || isUnclassifiedTarget}
-                    onClick={() => handleConfirmLocationDelete('unclassified')}
+                    disabled={isDeletingLocation || !hasOtherDestination}
+                    onClick={() => openMoveStepInDeleteGuard(affectedSectionIds, affectedItems.map((it) => it.id))}
                     style={{
                       textAlign: 'left',
                       padding: '14px 16px',
                       borderRadius: '14px',
-                      border: isUnclassifiedTarget
+                      border: !hasOtherDestination
                         ? '1px solid var(--border-light)'
                         : '1.5px solid var(--toss-blue)',
-                      background: isUnclassifiedTarget
+                      background: !hasOtherDestination
                         ? '#f8fafc'
                         : 'rgba(49, 130, 246, 0.05)',
-                      opacity: isUnclassifiedTarget ? 0.55 : isDeletingLocation ? 0.65 : 1,
-                      cursor: isDeletingLocation || isUnclassifiedTarget ? 'not-allowed' : 'pointer',
+                      opacity: !hasOtherDestination ? 0.55 : isDeletingLocation ? 0.65 : 1,
+                      cursor: isDeletingLocation || !hasOtherDestination ? 'not-allowed' : 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '5px',
@@ -5310,9 +5658,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <span style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)' }}>
-                        📦 물건은 '미분류'로 옮기고 위치만 삭제
+                        📦 다른 위치로 옮기고 삭제
                       </span>
-                      {!isUnclassifiedTarget && (
+                      {hasOtherDestination && (
                         <span style={{
                           fontSize: '11px',
                           fontWeight: '700',
@@ -5326,9 +5674,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       )}
                     </div>
                     <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      {isUnclassifiedTarget
-                        ? "이미 '미분류' 위치이므로 이 옵션은 사용할 수 없어요. 아래 휴지통 옵션을 이용해 주세요."
-                        : `물건 ${itemCount}개를 '미분류 > 임시 보관함 > 기본 칸'으로 옮긴 뒤 이 ${typeLabel}만 삭제해요.`}
+                      {!hasOtherDestination
+                        ? '옮길 수 있는 다른 보관 위치가 없어요. 다른 위치를 먼저 만들거나 아래 휴지통 옵션을 이용해 주세요.'
+                        : `물건 ${itemCount}개를 한 번에 옮기거나, 여러 위치로 나눠 옮긴 뒤 이 ${typeLabel}만 삭제해요.`}
                     </span>
                   </button>
 
@@ -5354,14 +5702,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       🗑️ 물건도 함께 30일 휴지통으로 보내고 삭제
                     </span>
                     <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      물건 {itemCount}개를 30일 휴지통으로 안전하게 옮긴 뒤 위치를 삭제해요. 30일 내에 언제든 복원할 수 있어요.
+                      {hasOtherDestination
+                        ? `물건 ${itemCount}개를 30일 휴지통으로 보낸 뒤 위치를 삭제해요. 30일 내에 언제든 복원할 수 있어요.`
+                        : `다른 보관 위치가 없어 마지막 위치 삭제 시 물건 ${itemCount}개도 함께 영구 삭제돼요.`}
                     </span>
                   </button>
 
                   <button
                     type="button"
                     disabled={isDeletingLocation}
-                    onClick={() => setDeleteGuardTarget(null)}
+                    onClick={closeDeleteGuard}
                     style={{
                       width: '100%',
                       padding: '12px',
@@ -5383,7 +5733,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   <button
                     type="button"
                     disabled={isDeletingLocation}
-                    onClick={() => setDeleteGuardTarget(null)}
+                    onClick={closeDeleteGuard}
                     style={{
                       flex: 1,
                       padding: '13px',
@@ -5415,7 +5765,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       opacity: isDeletingLocation ? 0.65 : 1,
                     }}
                   >
-                    {isDeletingLocation ? '삭제 중...' : '하위 빈 위치와 함께 삭제'}
+                    {isDeletingLocation ? '삭제 중...' : storageCount > 0 || sectionCount > 0 ? '하위 빈 위치와 함께 삭제' : `${typeLabel} 삭제`}
                   </button>
                 </div>
               )}
