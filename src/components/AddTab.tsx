@@ -10,7 +10,7 @@ import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
 import { ENABLE_FAMILY_SYNC } from '../version';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
-import { showToast, showCustomConfirm } from '../utils/toast';
+import { showToast, showCustomConfirm, showUndoToast } from '../utils/toast';
 import { recognizeItemAndTags, recognizeMultipleItems, cropImageByBox2d, isAiVisionConfigured } from '../services/aiVision';
 import { compressImage, fileToPreviewDataUrl } from '../utils/imageCompressor';
 
@@ -912,6 +912,31 @@ export const AddTab: React.FC<AddTabProps> = ({
 
   const hasMultiDraft = Boolean(multiImagePreview || multiCandidates.length > 0);
 
+  // [Phase 3 Step 4] 다중 등록 카드 제거 (즉시 제거 + 4초 실행 취소 토스트)
+  const handleRemoveMultiCandidate = (targetId: string) => {
+    const idx = multiCandidates.findIndex(c => c.id === targetId);
+    if (idx === -1) return;
+    const removed = multiCandidates[idx];
+
+    triggerHaptic('tickWeak');
+    setMultiCandidates(prev => prev.filter(c => c.id !== targetId));
+
+    const label = removed.name.trim() ? `"${removed.name.trim()}"` : '항목';
+    showUndoToast({
+      message: `${label}을(를) 목록에서 뺐어요.`,
+      duration: 4000,
+      onUndo: () => {
+        setMultiCandidates(prev => {
+          if (prev.some(c => c.id === removed.id)) return prev;
+          const next = [...prev];
+          const insertAt = Math.min(idx, next.length);
+          next.splice(insertAt, 0, removed);
+          return next;
+        });
+      },
+    });
+  };
+
   // [Phase 3 Step 4] 1컷 다중 모드 나가기(취소/닫기) 핸들러
   const handleMultiCancelOrClose = async () => {
     triggerHaptic('tap');
@@ -1580,7 +1605,7 @@ export const AddTab: React.FC<AddTabProps> = ({
                           <button
                             type="button"
                             title="항목 제거"
-                            onClick={() => setMultiCandidates(prev => prev.filter(c => c.id !== cand.id))}
+                            onClick={() => handleRemoveMultiCandidate(cand.id)}
                             style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '4px', display: 'flex', flexShrink: 0 }}
                           >
                             <X size={16} />
