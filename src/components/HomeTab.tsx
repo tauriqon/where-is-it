@@ -44,6 +44,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   // 유통기한 도래 물건 전체보기 바텀시트 열림 상태
   const [isExpirationSheetOpen, setIsExpirationSheetOpen] = useState(false);
 
+  // 현재 꺼내 둔 물건 전체보기 바텀시트 열림 상태
+  const [isCheckedOutSheetOpen, setIsCheckedOutSheetOpen] = useState(false);
+
   // 물건 상세 바텀시트 열림 상태 (홈 화면 위에서 오버레이 팝업)
   const [viewItemId, setViewItemId] = useState<string | null>(null);
   const [isItemDetailOpen, setIsItemDetailOpen] = useState(false);
@@ -57,6 +60,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     });
     return unregister;
   }, [registerBackHandler, isExpirationSheetOpen]);
+
+  useEffect(() => {
+    if (!registerBackHandler || !isCheckedOutSheetOpen) return;
+    const unregister = registerBackHandler(() => {
+      setIsCheckedOutSheetOpen(false);
+      return true;
+    });
+    return unregister;
+  }, [registerBackHandler, isCheckedOutSheetOpen]);
 
   // 최근 정리한 물건 노출 개수 (기본 6개, 1컷 다중 등록 직후에는 등록된 개수만큼 유동 확장)
   const recentDisplayLimit = (() => {
@@ -398,12 +410,12 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
       )}
 
-      {/* 4-2. 지금 꺼내 둔 물건 브리핑 (1개 이상일 때만 컴팩트 노출) */}
+      {/* 4-2. 현재 꺼내 둔 물건 브리핑 (1개 이상일 때만 기본 3개 노출 + 4개 이상 시 더보기 바텀시트) */}
       {checkedOutItems.length > 0 && (
         <div style={{ marginBottom: '20px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <h2 className="h2-title" style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>지금 꺼내 둔 물건</h2>
+              <h2 className="h2-title" style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>현재 꺼내 둔 물건</h2>
               <span style={{
                 fontSize: '11.5px',
                 fontWeight: '700',
@@ -415,10 +427,34 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 {checkedOutItems.length}
               </span>
             </div>
+            {checkedOutItems.length > 3 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tickWeak');
+                  setIsCheckedOutSheetOpen(true);
+                }}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  color: '#ea580c',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '2px',
+                  padding: '2px 0',
+                }}
+              >
+                <span>더보기</span>
+                <ChevronRight size={14} />
+              </button>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {checkedOutItems.slice(0, 5).map((item) => (
+            {checkedOutItems.slice(0, 3).map((item) => (
               <div
                 key={`checkedout-${item.id}`}
                 onClick={() => {
@@ -709,6 +745,68 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </div>
             );
           })}
+        </div>
+      </BottomSheet>
+
+      {/* 현재 꺼내 둔 물건 전체보기 바텀시트 */}
+      <BottomSheet
+        isOpen={isCheckedOutSheetOpen}
+        onClose={() => setIsCheckedOutSheetOpen(false)}
+        title={`현재 꺼내 둔 물건 (${checkedOutItems.length})`}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {checkedOutItems.map((item) => (
+            <div
+              key={`checkedout-sheet-${item.id}`}
+              onClick={() => {
+                triggerHaptic('tap');
+                setIsCheckedOutSheetOpen(false);
+                setViewItemId(item.id);
+                setIsItemDetailOpen(true);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                padding: '12px 14px',
+                borderRadius: '14px',
+                background: '#fff7ed',
+                border: '1px solid #fed7aa',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                {item.image_url ? (
+                  <img
+                    src={item.image_url}
+                    alt={item.name}
+                    style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0, background: '#fff' }}
+                  />
+                ) : (
+                  <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: '#ffedd5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>
+                    📤
+                  </div>
+                )}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <span style={{ fontSize: '15px', fontWeight: '700', color: '#9a3412', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {item.name}
+                    </span>
+                    {item.checked_out_by && (
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: '#c2410c', background: '#ffedd5', padding: '1px 6px', borderRadius: '5px', flexShrink: 0 }}>
+                        {item.checked_out_by}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#c2410c', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '2px' }}>
+                    원래 위치: {getItemPath(item.section_id)}
+                  </div>
+                </div>
+              </div>
+              <ChevronRight size={16} color="#ea580c" style={{ flexShrink: 0 }} />
+            </div>
+          ))}
         </div>
       </BottomSheet>
 
