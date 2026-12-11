@@ -28,6 +28,11 @@ interface DataContextType {
   createSection: (storageId: string, name: string, icon?: string, imageUrl?: string) => Promise<Section>;
   updateSection: (id: string, updates: Partial<Omit<Section, 'id' | 'user_id' | 'created_at'>>) => Promise<Section>;
   deleteSection: (id: string, withUndo?: boolean) => Promise<void>;
+  deleteLocationWithGuard: (
+    type: 'space' | 'storage' | 'section',
+    id: string,
+    mode: 'unclassified' | 'trash' | 'empty'
+  ) => Promise<{ movedCount: number; trashedCount: number }>;
   
   createItem: (
     sectionId: string,
@@ -452,6 +457,150 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
+  // [Phase 3 Step 7] '미분류 > 임시 보관함 > 기본 칸' 확보 헬퍼 (없으면 자동 생성, 있으면 재사용)
+  const ensureUnclassifiedSection = async (excludeSectionIds: string[]): Promise<Section> => {
+    if (!activeGroup) throw new Error('선택된 워크스페이스가 없습니다.');
+
+    // 1. 공간 '미분류' 조회 또는 생성
+    let unclassifiedSpace = spaces.find(s => s.name.trim() === '미분류');
+    if (!unclassifiedSpace) {
+      unclassifiedSpace = await dbService.spaces.create(activeGroup.id, '미분류', '📦');
+    }
+
+    // 2. 수납처 '임시 보관함' 조회 또는 생성
+    let unclassifiedStorage = storages.find(
+      st => st.space_id === unclassifiedSpace!.id && st.name.trim() === '임시 보관함'
+    );
+    if (!unclassifiedStorage) {
+      unclassifiedStorage = await dbService.storages.create(
+        activeGroup.id,
+        unclassifiedSpace.id,
+        '임시 보관함',
+        '📥'
+      );
+    }
+
+    // 3. 세부위치 '기본 칸' 조회 또는 생성
+    let unclassifiedSection = sections.find(
+      se =>
+        se.storage_id === unclassifiedStorage!.id &&
+        se.name.trim() === '기본 칸' &&
+        !excludeSectionIds.includes(se.id)
+    );
+    if (!unclassifiedSection) {
+      unclassifiedSection = await dbService.sections.create(
+        activeGroup.id,
+        unclassifiedStorage.id,
+        '기본 칸'
+      );
+    }
+
+    return unclassifiedSection;
+  };
+
+  // [Phase 3 Step 7] 상위 위치 삭제 시 하위 물건 보존 가드 (미분류 이동 / 30일 휴지통 / 빈 위치 일괄 삭제)
+  const deleteLocationWithGuard = async (
+    type: 'space' | 'storage' | 'section',
+    id: string,
+    mode: 'unclassified' | 'trash' | 'empty'
+  ): Promise<{ movedCount: number; trashedCount: number }> => {
+    if (!activeGroup) throw new Error('선택된 워크스페이스가 없습니다.');
+
+    // 1. 삭제 대상 하위의 모든 세부위치 ID 수집
+    let affectedSectionIds: string[] = [];
+    if (type === 'space') {
+      const childStorageIds = storages.filter(st => st.space_id === id).map(st => st.id);
+      affectedSectionIds = sections
+        .filter(se => childStorageIds.includes(se.storage_id))
+        .map(se => se.id);
+    } else if (type === 'storage') {
+      affectedSectionIds = sections.filter(se => se.storage_id === id).map(se => se.id);
+    } else {
+      affectedSectionIds = [id];
+    }
+
+    const affectedItems = items.filter(it => affectedSectionIds.includes(it.section_id));
+    const affectedTrashedItems = trashedItems.filter(it => affectedSectionIds.includes(it.section_id));
+
+    let movedCount = 0;
+    let trashedCount = 0;
+
+    // 2. 하위 물건 및 기존 휴지통 물건의 CASCADE 증발 방지
+    if (mode === 'unclassified') {
+      if (affectedItems.length > 0 || affectedTrashedItems.length > 0) {
+        const safeSection = await ensureUnclassifiedSection(affectedSectionIds);
+        for (const it of affectedItems) {
+          await dbService.items.update(it.id, { section_id: safeSection.id });
+          movedCount += 1;
+        }
+        for (const trashed of affectedTrashedItems) {
+          await dbService.items.update(trashed.id, { section_id: safeSection.id });
+        }
+      }
+    } else if (mode === 'trash') {
+      if (affectedItems.length > 0 || affectedTrashedItems.length > 0) {
+        // 다른 남은 세부위치가 있으면 미분류(또는 안전한 위치)로 section_id를 옮긴 뒤 Soft Delete
+        // (DB ON DELETE CASCADE로 휴지통 물건이 영구 삭제되는 것을 방지)
+        const remainingOtherSection = sections.find(se => !affectedSectionIds.includes(se.id));
+        const isDeletingUnclassifiedItself = (() => {
+          const uncSpace = spaces.find(s => s.name.trim() === '미분류');
+          if (!uncSpace) return false;
+          if (type === 'space') return id === uncSpace.id;
+          if (type === 'storage') {
+            const st = storages.find(s => s.id === id);
+            return st?.space_id === uncSpace.id;
+          }
+          const sec = sections.find(s => s.id === id);
+          const st = storages.find(s => s.id === sec?.storage_id);
+          return st?.space_id === uncSpace.id;
+        })();
+
+        let safeSectionId: string | null = null;
+        if (!isDeletingUnclassifiedItself) {
+          const safeSection = await ensureUnclassifiedSection(affectedSectionIds);
+          safeSectionId = safeSection.id;
+        } else if (remainingOtherSection) {
+          safeSectionId = remainingOtherSection.id;
+        }
+
+        for (const it of affectedItems) {
+          if (safeSectionId) {
+            await dbService.items.update(it.id, { section_id: safeSectionId });
+          }
+          await dbService.items.softDelete(it.id);
+          trashedCount += 1;
+        }
+        if (safeSectionId) {
+          for (const trashed of affectedTrashedItems) {
+            await dbService.items.update(trashed.id, { section_id: safeSectionId });
+          }
+        }
+      }
+    } else if (mode === 'empty' && affectedTrashedItems.length > 0) {
+      // 빈 위치이지만 이미 휴지통에 들어가 있던 물건이 연결돼 있다면 보호 이동
+      const remainingOtherSection = sections.find(se => !affectedSectionIds.includes(se.id));
+      if (remainingOtherSection) {
+        for (const trashed of affectedTrashedItems) {
+          await dbService.items.update(trashed.id, { section_id: remainingOtherSection.id });
+        }
+      }
+    }
+
+    // 3. 선택한 보관위치 삭제 실행
+    if (type === 'space') {
+      await dbService.spaces.delete(id);
+    } else if (type === 'storage') {
+      await dbService.storages.delete(id);
+    } else {
+      await dbService.sections.delete(id);
+    }
+
+    // 4. 최신 상태 동기화
+    await refreshData(true);
+
+    return { movedCount, trashedCount };
+  };
+
   // --- Items CRUD ---
   const createItem = async (
     sectionId: string,
@@ -609,6 +758,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         createSection,
         updateSection,
         deleteSection,
+        deleteLocationWithGuard,
         createItem,
         updateItem,
         toggleItemCheckOut,

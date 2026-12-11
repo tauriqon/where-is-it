@@ -107,7 +107,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const { 
     spaces, storages, sections, items, trashedItems,
     createSpace, createStorage, createSection,
-    deleteSpace, deleteStorage, deleteSection,
+    deleteLocationWithGuard,
     updateSpace, updateStorage, updateSection,
     restoreItem, permanentlyDeleteItem, emptyTrash,
     uploadImage,
@@ -117,6 +117,30 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   // [Phase 3 Step 2] 휴지통 복원/영구삭제 진행 상태
   const [trashActionId, setTrashActionId] = useState<string | null>(null);
   const [isEmptyingTrash, setIsEmptyingTrash] = useState(false);
+
+  // [Phase 3 Step 7] 상위 위치 삭제 시 하위 물건 보존 가드 바텀시트 상태
+  const [deleteGuardTarget, setDeleteGuardTarget] = useState<{
+    type: 'space' | 'storage' | 'section';
+    id: string;
+    name: string;
+    pathLabel: string;
+    storageCount: number;
+    sectionCount: number;
+    itemCount: number;
+    isUnclassifiedTarget: boolean;
+  } | null>(null);
+  const [isDeletingLocation, setIsDeletingLocation] = useState(false);
+
+  useEffect(() => {
+    if (!registerBackHandler || !deleteGuardTarget) return;
+    const unregister = registerBackHandler(() => {
+      if (!isDeletingLocation) {
+        setDeleteGuardTarget(null);
+      }
+      return true;
+    });
+    return unregister;
+  }, [registerBackHandler, deleteGuardTarget, isDeletingLocation]);
 
   // [보관위치 관리] 통합 새 보관위치 추가 바텀시트 상태 (등록/수정과 동일한 EditLocationPicker 사용)
   const [isAddLocationSheetOpen, setIsAddLocationSheetOpen] = useState(false);
@@ -934,14 +958,50 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   // ==========================================
-  // [삭제] 공간/수납처/세부위치 삭제 처리
+  // [삭제] 공간/수납처/세부위치 삭제 처리 (Phase 3 Step 7 보존 가드 적용)
   // ==========================================
+  const isPartOfUnclassified = (type: 'space' | 'storage' | 'section', id: string): boolean => {
+    const uncSpace = spaces.find((s) => s.name.trim() === '미분류');
+    if (!uncSpace) return false;
+    if (type === 'space') return id === uncSpace.id;
+    if (type === 'storage') {
+      const st = storages.find((s) => s.id === id);
+      return st?.space_id === uncSpace.id;
+    }
+    const sec = sections.find((s) => s.id === id);
+    const st = storages.find((s) => s.id === sec?.storage_id);
+    return st?.space_id === uncSpace.id;
+  };
+
+  const handleConfirmLocationDelete = async (mode: 'unclassified' | 'trash' | 'empty') => {
+    if (!deleteGuardTarget || isDeletingLocation) return;
+    const { type, id, name } = deleteGuardTarget;
+    triggerHaptic('tap');
+    setIsDeletingLocation(true);
+    try {
+      const { movedCount, trashedCount } = await deleteLocationWithGuard(type, id, mode);
+      setDeleteGuardTarget(null);
+      triggerHaptic('success');
+      if (mode === 'unclassified' && movedCount > 0) {
+        showToast(`📦 "${name}" 삭제 완료! 물건 ${movedCount}개를 '미분류'로 옮겼어요.`, 3000, 'success');
+      } else if (mode === 'trash' && trashedCount > 0) {
+        showToast(`🗑️ "${name}" 삭제 완료! 물건 ${trashedCount}개를 30일 휴지통으로 보냈어요.`, 3000, 'info');
+      } else {
+        showToast(`✅ "${name}" 위치를 삭제했어요.`, 2200, 'success');
+      }
+    } catch (err: any) {
+      triggerHaptic('warning');
+      showToast(err?.message || '삭제 처리에 실패했어요. 잠시 후 다시 시도해 주세요.', 3000, 'warning');
+    } finally {
+      setIsDeletingLocation(false);
+    }
+  };
+
   const handleDeleteSpace = async (id: string, name: string) => {
     if (!canManageStructure) {
       showToast('보관위치 삭제는 보관소 소유자만 할 수 있어요.', 2500, 'info');
       return;
     }
-    // 1. 하위 수납처, 세부위치, 물건 검사
     const childStorages = storages.filter((st) => st.space_id === id);
     const childStorageIds = childStorages.map((st) => st.id);
     const childSections = sections.filter((sec) => childStorageIds.includes(sec.storage_id));
@@ -953,23 +1013,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     const itemCount = childItems.length;
 
     if (storageCount > 0 || sectionCount > 0 || itemCount > 0) {
-      const parts: string[] = [];
-      if (storageCount > 0) parts.push(`수납처 ${storageCount}개`);
-      if (sectionCount > 0) parts.push(`세부 위치 ${sectionCount}개`);
-      if (itemCount > 0) parts.push(`등록된 물건 ${itemCount}개`);
-
-      alert(
-        `"${name}" 공간을 삭제할 수 없습니다.\n\n하위에 ${parts.join(', ')}가 남아있습니다.\n물건이나 하위 위치를 먼저 정리한 후 삭제해 주세요.`
-      );
+      triggerHaptic('tap');
+      setDeleteGuardTarget({
+        type: 'space',
+        id,
+        name,
+        pathLabel: name,
+        storageCount,
+        sectionCount,
+        itemCount,
+        isUnclassifiedTarget: isPartOfUnclassified('space', id),
+      });
       return;
     }
 
     if (!window.confirm(`"${name}" 공간을 삭제하시겠습니까?`)) return;
 
     try {
-      await deleteSpace(id);
+      await deleteLocationWithGuard('space', id, 'empty');
+      showToast(`✅ "${name}" 공간을 삭제했어요.`, 2200, 'success');
     } catch (err: any) {
-      alert('삭제 실패: ' + err.message);
+      showToast('삭제 실패: ' + err.message, 3000, 'warning');
     }
   };
 
@@ -978,7 +1042,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       showToast('보관위치 삭제는 보관소 소유자만 할 수 있어요.', 2500, 'info');
       return;
     }
-    // 1. 하위 세부위치, 물건 검사
+    const targetStorage = storages.find((st) => st.id === id);
+    const parentSpace = spaces.find((sp) => sp.id === targetStorage?.space_id);
     const childSections = sections.filter((sec) => sec.storage_id === id);
     const childSectionIds = childSections.map((sec) => sec.id);
     const childItems = items.filter((item) => childSectionIds.includes(item.section_id));
@@ -987,22 +1052,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     const itemCount = childItems.length;
 
     if (sectionCount > 0 || itemCount > 0) {
-      const parts: string[] = [];
-      if (sectionCount > 0) parts.push(`세부 위치 ${sectionCount}개`);
-      if (itemCount > 0) parts.push(`등록된 물건 ${itemCount}개`);
-
-      alert(
-        `"${name}" 수납처를 삭제할 수 없습니다.\n\n하위에 ${parts.join(', ')}가 남아있습니다.\n물건이나 하위 위치를 먼저 정리한 후 삭제해 주세요.`
-      );
+      triggerHaptic('tap');
+      setDeleteGuardTarget({
+        type: 'storage',
+        id,
+        name,
+        pathLabel: parentSpace ? `${parentSpace.name} > ${name}` : name,
+        storageCount: 0,
+        sectionCount,
+        itemCount,
+        isUnclassifiedTarget: isPartOfUnclassified('storage', id),
+      });
       return;
     }
 
     if (!window.confirm(`"${name}" 수납처를 삭제하시겠습니까?`)) return;
 
     try {
-      await deleteStorage(id);
+      await deleteLocationWithGuard('storage', id, 'empty');
+      showToast(`✅ "${name}" 수납처를 삭제했어요.`, 2200, 'success');
     } catch (err: any) {
-      alert('삭제 실패: ' + err.message);
+      showToast('삭제 실패: ' + err.message, 3000, 'warning');
     }
   };
 
@@ -1011,23 +1081,35 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       showToast('보관위치 삭제는 보관소 소유자만 할 수 있어요.', 2500, 'info');
       return;
     }
-    // 1. 하위 물건 검사
+    const targetSection = sections.find((sec) => sec.id === id);
+    const parentStorage = storages.find((st) => st.id === targetSection?.storage_id);
+    const parentSpace = spaces.find((sp) => sp.id === parentStorage?.space_id);
     const childItems = items.filter((item) => item.section_id === id);
     const itemCount = childItems.length;
 
     if (itemCount > 0) {
-      alert(
-        `"${name}" 세부 위치를 삭제할 수 없습니다.\n\n이 위치에 등록된 물건이 ${itemCount}개 남아있습니다.\n물건을 먼저 이동하거나 비운 후 삭제해 주세요.`
-      );
+      triggerHaptic('tap');
+      const pathParts = [parentSpace?.name, parentStorage?.name, name].filter(Boolean);
+      setDeleteGuardTarget({
+        type: 'section',
+        id,
+        name,
+        pathLabel: pathParts.join(' > '),
+        storageCount: 0,
+        sectionCount: 0,
+        itemCount,
+        isUnclassifiedTarget: isPartOfUnclassified('section', id),
+      });
       return;
     }
 
     if (!window.confirm(`"${name}" 세부 위치를 삭제하시겠습니까?`)) return;
 
     try {
-      await deleteSection(id);
+      await deleteLocationWithGuard('section', id, 'empty');
+      showToast(`✅ "${name}" 세부 위치를 삭제했어요.`, 2200, 'success');
     } catch (err: any) {
-      alert('삭제 실패: ' + err.message);
+      showToast('삭제 실패: ' + err.message, 3000, 'warning');
     }
   };
 
@@ -5150,6 +5232,193 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </div>
                 )}
               </button>
+            </div>
+          );
+        })()}
+      </BottomSheet>
+      {/* [Phase 3 Step 7] 상위 보관위치 삭제 시 하위 물건 보존 가드 바텀시트 */}
+      <BottomSheet
+        isOpen={Boolean(deleteGuardTarget)}
+        onClose={() => {
+          if (!isDeletingLocation) setDeleteGuardTarget(null);
+        }}
+        title="보관위치 삭제 옵션"
+      >
+        {deleteGuardTarget && (() => {
+          const { type, pathLabel, storageCount, sectionCount, itemCount, isUnclassifiedTarget } = deleteGuardTarget;
+          const typeLabel = type === 'space' ? '공간' : type === 'storage' ? '수납처' : '세부 위치';
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '8px' }}>
+              {/* 영향 범위 요약 박스 */}
+              <div style={{
+                padding: '13px 14px',
+                borderRadius: '14px',
+                background: '#f8fafc',
+                border: '1px solid var(--border-light)',
+              }}>
+                <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
+                  "{pathLabel}" {typeLabel}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
+                  {storageCount > 0 && (
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#475569', background: '#e2e8f0', padding: '2px 8px', borderRadius: '6px' }}>
+                      수납처 {storageCount}개
+                    </span>
+                  )}
+                  {sectionCount > 0 && (
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#475569', background: '#e2e8f0', padding: '2px 8px', borderRadius: '6px' }}>
+                      세부위치 {sectionCount}개
+                    </span>
+                  )}
+                  {itemCount > 0 && (
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', padding: '2px 8px', borderRadius: '6px' }}>
+                      등록된 물건 {itemCount}개
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                  {itemCount > 0
+                    ? '하위 물건을 어떻게 처리할지 선택하면 한 번에 안전하게 정리해 드려요.'
+                    : '하위에 등록된 물건은 없고 빈 위치만 남아 있어요. 함께 삭제할까요?'}
+                </div>
+              </div>
+
+              {itemCount > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {/* 옵션 1: 미분류로 안전 이동 후 위치 삭제 (추천) */}
+                  <button
+                    type="button"
+                    disabled={isDeletingLocation || isUnclassifiedTarget}
+                    onClick={() => handleConfirmLocationDelete('unclassified')}
+                    style={{
+                      textAlign: 'left',
+                      padding: '14px 16px',
+                      borderRadius: '14px',
+                      border: isUnclassifiedTarget
+                        ? '1px solid var(--border-light)'
+                        : '1.5px solid var(--toss-blue)',
+                      background: isUnclassifiedTarget
+                        ? '#f8fafc'
+                        : 'rgba(49, 130, 246, 0.05)',
+                      opacity: isUnclassifiedTarget ? 0.55 : isDeletingLocation ? 0.65 : 1,
+                      cursor: isDeletingLocation || isUnclassifiedTarget ? 'not-allowed' : 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '5px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                        📦 물건은 '미분류'로 옮기고 위치만 삭제
+                      </span>
+                      {!isUnclassifiedTarget && (
+                        <span style={{
+                          fontSize: '11px',
+                          fontWeight: '700',
+                          color: 'var(--toss-blue)',
+                          background: 'var(--toss-blue-light)',
+                          padding: '1px 6px',
+                          borderRadius: '5px',
+                        }}>
+                          추천
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                      {isUnclassifiedTarget
+                        ? "이미 '미분류' 위치이므로 이 옵션은 사용할 수 없어요. 아래 휴지통 옵션을 이용해 주세요."
+                        : `물건 ${itemCount}개를 '미분류 > 임시 보관함 > 기본 칸'으로 옮긴 뒤 이 ${typeLabel}만 삭제해요.`}
+                    </span>
+                  </button>
+
+                  {/* 옵션 2: 물건도 30일 휴지통으로 보내고 삭제 */}
+                  <button
+                    type="button"
+                    disabled={isDeletingLocation}
+                    onClick={() => handleConfirmLocationDelete('trash')}
+                    style={{
+                      textAlign: 'left',
+                      padding: '14px 16px',
+                      borderRadius: '14px',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      background: 'rgba(239, 68, 68, 0.04)',
+                      opacity: isDeletingLocation ? 0.65 : 1,
+                      cursor: isDeletingLocation ? 'not-allowed' : 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '5px',
+                    }}
+                  >
+                    <span style={{ fontSize: '15px', fontWeight: '700', color: '#dc2626' }}>
+                      🗑️ 물건도 함께 30일 휴지통으로 보내고 삭제
+                    </span>
+                    <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                      물건 {itemCount}개를 30일 휴지통으로 안전하게 옮긴 뒤 위치를 삭제해요. 30일 내에 언제든 복원할 수 있어요.
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isDeletingLocation}
+                    onClick={() => setDeleteGuardTarget(null)}
+                    style={{
+                      width: '100%',
+                      padding: '12px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: '#f1f5f9',
+                      color: 'var(--text-secondary)',
+                      fontSize: '14.5px',
+                      fontWeight: '700',
+                      cursor: isDeletingLocation ? 'not-allowed' : 'pointer',
+                      marginTop: '2px',
+                    }}
+                  >
+                    {isDeletingLocation ? '정리 중...' : '취소'}
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    disabled={isDeletingLocation}
+                    onClick={() => setDeleteGuardTarget(null)}
+                    style={{
+                      flex: 1,
+                      padding: '13px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: '#f1f5f9',
+                      color: 'var(--text-secondary)',
+                      fontSize: '14.5px',
+                      fontWeight: '700',
+                      cursor: isDeletingLocation ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeletingLocation}
+                    onClick={() => handleConfirmLocationDelete('empty')}
+                    style={{
+                      flex: 1.4,
+                      padding: '13px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: '#ef4444',
+                      color: '#ffffff',
+                      fontSize: '14.5px',
+                      fontWeight: '700',
+                      cursor: isDeletingLocation ? 'not-allowed' : 'pointer',
+                      opacity: isDeletingLocation ? 0.65 : 1,
+                    }}
+                  >
+                    {isDeletingLocation ? '삭제 중...' : '하위 빈 위치와 함께 삭제'}
+                  </button>
+                </div>
+              )}
             </div>
           );
         })()}
