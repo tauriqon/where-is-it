@@ -40,6 +40,7 @@ interface DataContextType {
     isPrivate?: boolean
   ) => Promise<Item>;
   updateItem: (id: string, updates: Partial<Omit<Item, 'id' | 'user_id' | 'created_at' | 'updated_at'>>) => Promise<Item>;
+  toggleItemCheckOut: (id: string, actorName?: string | null) => Promise<Item>;
   deleteItem: (id: string, withUndo?: boolean) => Promise<void>;
   restoreItem: (id: string) => Promise<{ item: Item; relocated: boolean }>;
   permanentlyDeleteItem: (id: string) => Promise<void>;
@@ -498,6 +499,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return updated;
   };
 
+  // [Phase 3 Step 6] [보관 중 / 꺼냄] 원탭 상태 토글 (광고 트리거 제외)
+  const toggleItemCheckOut = async (id: string, actorName?: string | null) => {
+    const target = items.find(it => it.id === id);
+    if (!target) throw new Error('물건을 찾을 수 없습니다.');
+    const nextCheckedOut = !target.is_checked_out;
+    const nextCheckedOutBy = nextCheckedOut ? (actorName?.trim() || null) : null;
+
+    const updated = await dbService.items.update(id, {
+      is_checked_out: nextCheckedOut,
+      checked_out_by: nextCheckedOutBy,
+    });
+    setItems(prev => prev.map(it => it.id === id ? updated : it));
+    return updated;
+  };
+
   const deleteItem = async (id: string, withUndo: boolean = true) => {
     const targetItem = items.find(it => it.id === id);
     if (!targetItem || !withUndo) {
@@ -595,6 +611,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteSection,
         createItem,
         updateItem,
+        toggleItemCheckOut,
         deleteItem,
         restoreItem,
         permanentlyDeleteItem,

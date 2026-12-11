@@ -2535,13 +2535,21 @@ export const dbService = {
         if (error) {
           const isSchemaCacheError = 
             error.message?.includes('is_private') || 
+            error.message?.includes('is_checked_out') ||
+            error.message?.includes('checked_out_by') ||
             error.message?.includes('schema cache') || 
-            error.code === 'PGRST204';
+            error.code === 'PGRST204' ||
+            error.code === '42703';
 
-          if (isSchemaCacheError && 'is_private' in updates) {
-            console.warn("Supabase schema cache error for 'is_private' column during update. Retrying without is_private...", error.message);
+          if (isSchemaCacheError && ('is_private' in updates || 'is_checked_out' in updates || 'checked_out_by' in updates)) {
+            console.warn("Supabase schema cache error during item update. Retrying without optional columns...", error.message);
             const cleanUpdates = { ...updates };
-            delete cleanUpdates.is_private;
+            if (error.message?.includes('is_private')) delete cleanUpdates.is_private;
+            if (error.message?.includes('is_checked_out') || error.message?.includes('checked_out_by')) {
+              delete cleanUpdates.is_checked_out;
+              delete cleanUpdates.checked_out_by;
+              throw new Error('DB에 꺼냄 상태 컬럼(is_checked_out)이 아직 반영되지 않았습니다.');
+            }
             const retryRes = await supabase
               .from('items')
               .update(cleanUpdates)

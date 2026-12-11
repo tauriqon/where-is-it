@@ -13,6 +13,7 @@ import InlineDeleteConfirmBar from './InlineDeleteConfirmBar';
 import EditLocationPicker from './EditLocationPicker';
 import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
+import CheckOutStatusBar from './CheckOutStatusBar';
 import { showToast, showCustomConfirm } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
 
@@ -1281,6 +1282,22 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
                             🔒
                           </span>
                         )}
+                        {item.is_checked_out && (
+                          <span style={{
+                            position: 'absolute',
+                            bottom: '6px',
+                            left: '6px',
+                            fontSize: '10px',
+                            fontWeight: '700',
+                            color: '#c2410c',
+                            background: 'rgba(255, 237, 213, 0.95)',
+                            border: '1px solid #fed7aa',
+                            padding: '2px 6px',
+                            borderRadius: '6px'
+                          }}>
+                            📤 꺼냄
+                          </span>
+                        )}
                       </div>
                       <div style={{ minWidth: 0, padding: '0 2px' }}>
                         <h4 style={{ fontSize: '14px', fontWeight: '600', margin: 0, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', color: 'var(--text-primary)' }}>
@@ -1338,6 +1355,11 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
                             {item.is_private && (
                               <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', border: '1px solid rgba(49, 130, 246, 0.2)', padding: '1px 5px', borderRadius: '4px' }}>
                                 🔒 개인
+                              </span>
+                            )}
+                            {item.is_checked_out && (
+                              <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#c2410c', background: '#ffedd5', border: '1px solid #fed7aa', padding: '1px 5px', borderRadius: '4px' }}>
+                                📤 꺼냄{item.checked_out_by ? ` · ${item.checked_out_by}` : ''}
                               </span>
                             )}
                             {item.quantity > 1 && (
@@ -1782,6 +1804,9 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
                   />
                 </div>
               )}
+
+              {/* [Phase 3 Step 6] [보관 중 / 꺼냄] 원탭 상태 토글 */}
+              <CheckOutStatusBar item={currentItem} />
 
               {/* 보관 위치 경로 카드 (위치 사진이 있을 때만 썸네일 표시) */}
               <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px 14px' }}>

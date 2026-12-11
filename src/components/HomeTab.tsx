@@ -92,6 +92,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     return saved ? parseInt(saved, 10) : 7;
   })();
 
+  // [Phase 3 Step 6] 지금 꺼내 둔 물건 목록 (1개 이상일 때만 홈 상단 브리핑 노출)
+  const checkedOutItems = [...items]
+    .filter(it => Boolean(it.is_checked_out))
+    .sort((a, b) => {
+      const aTime = new Date(a.updated_at || a.created_at).getTime();
+      const bTime = new Date(b.updated_at || b.created_at).getTime();
+      return bTime - aTime;
+    });
+
   const expirationImminentItems = [...items]
     .filter(it => it.expiration_date && getDDay(it.expiration_date) <= notifyDays)
     .sort((a, b) => {
@@ -387,6 +396,80 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
       )}
 
+      {/* 4-2. 지금 꺼내 둔 물건 브리핑 (1개 이상일 때만 컴팩트 노출) */}
+      {checkedOutItems.length > 0 && (
+        <div style={{ marginBottom: '20px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <h2 className="h2-title" style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>지금 꺼내 둔 물건</h2>
+              <span style={{
+                fontSize: '11.5px',
+                fontWeight: '700',
+                color: '#ea580c',
+                background: '#ffedd5',
+                padding: '2px 8px',
+                borderRadius: '999px',
+              }}>
+                {checkedOutItems.length}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {checkedOutItems.slice(0, 5).map((item) => (
+              <div
+                key={`checkedout-${item.id}`}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setSelectedItem(item);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '11px 14px',
+                  borderRadius: '14px',
+                  background: '#fff7ed',
+                  border: '1px solid #fed7aa',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                  {item.image_url ? (
+                    <img
+                      src={item.image_url}
+                      alt={item.name}
+                      style={{ width: '36px', height: '36px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0, background: '#fff' }}
+                    />
+                  ) : (
+                    <div style={{ width: '36px', height: '36px', borderRadius: '8px', background: '#ffedd5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>
+                      📤
+                    </div>
+                  )}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <span style={{ fontSize: '14px', fontWeight: '700', color: '#9a3412', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {item.name}
+                      </span>
+                      {item.checked_out_by && (
+                        <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#c2410c', background: '#ffedd5', padding: '1px 6px', borderRadius: '5px', flexShrink: 0 }}>
+                          {item.checked_out_by}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '11.5px', color: '#c2410c', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '1px' }}>
+                      원래 위치: {getLocationPath(item.section_id)}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={16} color="#ea580c" style={{ flexShrink: 0 }} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 5. 최근 정리한 물건 (컴팩트 카드 + 상대 시간 + 전체 보기) */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -473,6 +556,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                       {item.is_private && (
                         <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', border: '1px solid rgba(49, 130, 246, 0.2)', padding: '1px 5px', borderRadius: '4px', flexShrink: 0 }}>
                           🔒 개인
+                        </span>
+                      )}
+                      {item.is_checked_out && (
+                        <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#c2410c', background: '#ffedd5', border: '1px solid #fed7aa', padding: '1px 5px', borderRadius: '4px', flexShrink: 0 }}>
+                          📤 꺼냄
                         </span>
                       )}
                       {item.quantity > 1 && (

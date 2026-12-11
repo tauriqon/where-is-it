@@ -45,6 +45,8 @@ export interface Item {
   updated_at: string;
   expiration_date?: string | null;
   is_private?: boolean;
+  is_checked_out?: boolean;
+  checked_out_by?: string | null;
   deleted_at?: string | null;
 }
 

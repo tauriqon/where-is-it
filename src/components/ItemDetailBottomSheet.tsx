@@ -12,6 +12,7 @@ import InlineDeleteConfirmBar from './InlineDeleteConfirmBar';
 import EditLocationPicker from './EditLocationPicker';
 import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
+import CheckOutStatusBar from './CheckOutStatusBar';
 import { showToast, showCustomConfirm } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
 
@@ -905,6 +906,9 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
                 />
               </div>
             )}
+
+            {/* [Phase 3 Step 6] [보관 중 / 꺼냄] 원탭 상태 토글 */}
+            <CheckOutStatusBar item={currentItem} />
 
             {/* 보관 위치 경로 카드 (위치 사진이 있을 때만 썸네일 표시) */}
             <div 
