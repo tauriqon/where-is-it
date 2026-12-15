@@ -47,6 +47,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   // 현재 꺼내 둔 물건 전체보기 바텀시트 열림 상태
   const [isCheckedOutSheetOpen, setIsCheckedOutSheetOpen] = useState(false);
 
+  // 최근 정리한 물건 더보기 바텀시트 열림 상태 & 기간 필터 / 페이징
+  const [isRecentSheetOpen, setIsRecentSheetOpen] = useState(false);
+  const [recentPeriodFilter, setRecentPeriodFilter] = useState<'7d' | '30d' | 'all'>('30d');
+  const [recentSheetVisibleCount, setRecentSheetVisibleCount] = useState(30);
+
   // 물건 상세 바텀시트 열림 상태 (홈 화면 위에서 오버레이 팝업)
   const [viewItemId, setViewItemId] = useState<string | null>(null);
   const [isItemDetailOpen, setIsItemDetailOpen] = useState(false);
@@ -70,6 +75,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     return unregister;
   }, [registerBackHandler, isCheckedOutSheetOpen]);
 
+  useEffect(() => {
+    if (!registerBackHandler || !isRecentSheetOpen) return;
+    const unregister = registerBackHandler(() => {
+      setIsRecentSheetOpen(false);
+      return true;
+    });
+    return unregister;
+  }, [registerBackHandler, isRecentSheetOpen]);
+
   // 최근 정리한 물건 노출 개수 (기본 6개, 1컷 다중 등록 직후에는 등록된 개수만큼 유동 확장)
   const recentDisplayLimit = (() => {
     try {
@@ -81,9 +95,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     }
   })();
 
-  // 최근 정리한(등록 또는 수정) 물건 찾기 (최신순, 기본 6개 / 다중 등록 시 유동 확장)
+  // 최근 정리한(등록 또는 수정) 물건 전체 정렬 (최신순)
   // 지금 꺼내 둔 물건은 상단 브리핑 섹션에 별도 노출되므로 중복 제외
-  const recentActivityItems = [...items]
+  const allRecentActivityItems = [...items]
     .filter((item) => !item.is_checked_out)
     .map((item) => {
       const createdTime = new Date(item.created_at).getTime();
@@ -97,8 +111,22 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         isUpdated,
       };
     })
-    .sort((a, b) => b.latestTime - a.latestTime)
-    .slice(0, recentDisplayLimit);
+    .sort((a, b) => b.latestTime - a.latestTime);
+
+  // 홈 화면 노출 개수 (기본 6개 / 다중 등록 시 유동 확장)
+  const recentActivityItems = allRecentActivityItems.slice(0, recentDisplayLimit);
+
+  // 바텀시트 기간 필터 계산 (최근 7일 / 최근 30일 / 전체)
+  const nowTs = Date.now();
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const recent7dItems = allRecentActivityItems.filter((it) => nowTs - it.latestTime <= 7 * DAY_MS);
+  const recent30dItems = allRecentActivityItems.filter((it) => nowTs - it.latestTime <= 30 * DAY_MS);
+  const filteredRecentSheetItems =
+    recentPeriodFilter === '7d'
+      ? recent7dItems
+      : recentPeriodFilter === '30d'
+        ? recent30dItems
+        : allRecentActivityItems;
 
   // 유통기한 도래 및 만료 물건 필터링 및 시급성 기반 스마트 정렬
   const notifyDays = (() => {
@@ -509,21 +537,23 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
       )}
 
-      {/* 5. 최근 정리한 물건 (컴팩트 카드 + 상대 시간 + 전체 보기) */}
+      {/* 5. 최근 정리한 물건 (컴팩트 카드 + 상대 시간 + 더보기 바텀시트) */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
           <h2 className="h2-title" style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>최근 정리한 물건</h2>
-          {items.length > 0 && (
+          {allRecentActivityItems.length > recentDisplayLimit && (
             <button
               type="button"
               onClick={() => {
                 triggerHaptic('tickWeak');
-                onNavigateTab('search');
+                setRecentPeriodFilter(recent30dItems.length > 0 ? '30d' : 'all');
+                setRecentSheetVisibleCount(30);
+                setIsRecentSheetOpen(true);
               }}
               style={{
                 border: 'none',
                 background: 'none',
-                color: 'var(--text-tertiary)',
+                color: 'var(--toss-blue)',
                 fontSize: '13px',
                 fontWeight: '600',
                 cursor: 'pointer',
@@ -533,7 +563,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 padding: '2px 0'
               }}
             >
-              <span>전체</span>
+              <span>더보기</span>
               <ChevronRight size={14} />
             </button>
           )}
@@ -807,6 +837,166 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               <ChevronRight size={16} color="#ea580c" style={{ flexShrink: 0 }} />
             </div>
           ))}
+        </div>
+      </BottomSheet>
+
+      {/* 최근 정리한 물건 더보기 바텀시트 (기간 필터 + 30개 단위 페이징) */}
+      <BottomSheet
+        isOpen={isRecentSheetOpen}
+        onClose={() => setIsRecentSheetOpen(false)}
+        title={`최근 정리한 물건 (${filteredRecentSheetItems.length})`}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {/* 기간 필터 칩 */}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {([
+              { key: '7d', label: '최근 7일', count: recent7dItems.length },
+              { key: '30d', label: '최근 30일', count: recent30dItems.length },
+              { key: 'all', label: '전체', count: allRecentActivityItems.length },
+            ] as const).map((chip) => {
+              const active = recentPeriodFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setRecentPeriodFilter(chip.key);
+                    setRecentSheetVisibleCount(30);
+                  }}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '999px',
+                    border: active ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-light)',
+                    background: active ? 'var(--toss-blue-light)' : '#f8fafc',
+                    color: active ? 'var(--toss-blue)' : 'var(--text-secondary)',
+                    fontSize: '12.5px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {chip.label} ({chip.count})
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredRecentSheetItems.length === 0 ? (
+            <div style={{
+              padding: '32px 16px',
+              textAlign: 'center',
+              color: 'var(--text-tertiary)',
+              fontSize: '14px',
+              background: '#f8fafc',
+              borderRadius: '14px',
+            }}>
+              {recentPeriodFilter === '7d'
+                ? '최근 7일 내 정리한 물건이 없어요.'
+                : recentPeriodFilter === '30d'
+                  ? '최근 30일 내 정리한 물건이 없어요.'
+                  : '등록된 물건이 없어요.'}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {filteredRecentSheetItems.slice(0, recentSheetVisibleCount).map((item) => (
+                <div
+                  key={`recent-sheet-${item.id}`}
+                  className="toss-card toss-card-interactive"
+                  style={{
+                    margin: 0,
+                    padding: '10px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                  }}
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setIsRecentSheetOpen(false);
+                    setViewItemId(item.id);
+                    setIsItemDetailOpen(true);
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0 }}>
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt={item.name}
+                        style={{ width: '42px', height: '42px', borderRadius: '8px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }}
+                      />
+                    ) : (
+                      <div style={{ width: '42px', height: '42px', borderRadius: '8px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0 }}>
+                        📦
+                      </div>
+                    )}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '2px' }}>
+                        <h4 style={{ fontSize: '15px', fontWeight: '600', margin: 0, color: 'var(--text-primary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                          {item.name}
+                        </h4>
+                        {item.is_private && (
+                          <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', border: '1px solid rgba(49, 130, 246, 0.2)', padding: '1px 5px', borderRadius: '4px', flexShrink: 0 }}>
+                            🔒 개인
+                          </span>
+                        )}
+                        {item.quantity > 1 && (
+                          <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', background: 'var(--bg-input)', padding: '1px 5px', borderRadius: '4px', fontWeight: '700', flexShrink: 0 }}>
+                            x{item.quantity}
+                          </span>
+                        )}
+                      </div>
+                      <p style={{ fontSize: '12.5px', color: 'var(--text-tertiary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', margin: 0 }}>
+                        {getItemPath(item.section_id)}
+                      </p>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
+                      <span style={{
+                        fontSize: '10.5px',
+                        fontWeight: '700',
+                        padding: '1px 6px',
+                        borderRadius: '4px',
+                        background: item.isUpdated ? 'var(--bg-input)' : 'var(--toss-blue-light)',
+                        color: item.isUpdated ? 'var(--text-secondary)' : 'var(--toss-blue)',
+                      }}>
+                        {item.isUpdated ? '수정됨' : '신규'}
+                      </span>
+                      <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                        <Clock size={10} />
+                        {formatRelativeTime(item.latestTime)}
+                      </span>
+                    </div>
+                    <ChevronRight size={15} color="var(--text-tertiary)" />
+                  </div>
+                </div>
+              ))}
+
+              {filteredRecentSheetItems.length > recentSheetVisibleCount && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setRecentSheetVisibleCount((prev) => prev + 30);
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '11px',
+                    borderRadius: '12px',
+                    border: '1px solid var(--border-medium)',
+                    background: '#f8fafc',
+                    color: 'var(--text-secondary)',
+                    fontSize: '13.5px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    marginTop: '4px',
+                  }}
+                >
+                  +30개 더 보기 (남은 {filteredRecentSheetItems.length - recentSheetVisibleCount}개)
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </BottomSheet>
 
