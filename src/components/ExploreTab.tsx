@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { ChevronRight, ChevronLeft, Trash2, Tag, Calendar, Camera, X, ChevronDown, Check, Plus, Layers, AlertCircle, Search, List, LayoutGrid } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Trash2, Tag, Calendar, Camera, X, ChevronDown, Check, Plus, Layers, AlertCircle, Search, List, LayoutGrid, ArrowRightLeft } from 'lucide-react';
 import BottomSheet from './BottomSheet';
 import EmojiIcon from './EmojiIcon';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
@@ -59,7 +59,8 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
   const { 
     spaces, storages, sections, items, loading,
     deleteItem, updateItem, uploadImage, allTags,
-    createSpace, createStorage, createSection
+    createSpace, createStorage, createSection,
+    moveItemsToSection
   } = useData();
   const { user, activeGroup, isOwner: authIsOwner, canEditItems, activeGroupMembers } = useAuth();
   const isOwner = Boolean(authIsOwner || (activeGroup && user && (activeGroup.owner_id === user.id || activeGroupMembers?.some(m => m.user_id === user.id && m.role === 'owner'))));
@@ -81,6 +82,50 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
     }
   });
   const breadcrumbScrollRef = useRef<HTMLDivElement>(null);
+
+  // [Phase 3 Step 8] 물건 일괄 이동 바텀시트 상태
+  const [isBulkMoveOpen, setIsBulkMoveOpen] = useState(false);
+  const [bulkMoveItemIds, setBulkMoveItemIds] = useState<string[]>([]);
+  const [bulkMoveSpaceId, setBulkMoveSpaceId] = useState('');
+  const [bulkMoveStorageId, setBulkMoveStorageId] = useState('');
+  const [bulkMoveSectionId, setBulkMoveSectionId] = useState('');
+  const [isBulkMoving, setIsBulkMoving] = useState(false);
+
+  const openBulkMoveSheet = () => {
+    if (!selectedSectionId) return;
+    const validTargetSecs = sections.filter(sec => sec.id !== selectedSectionId);
+    if (validTargetSecs.length === 0) {
+      showToast('옮길 수 있는 다른 보관 위치가 없어요.', 2400, 'info');
+      return;
+    }
+    triggerHaptic('tap');
+    const firstSec = validTargetSecs[0];
+    const firstSt = storages.find(st => st.id === firstSec.storage_id);
+    setBulkMoveSpaceId(firstSt?.space_id || '');
+    setBulkMoveStorageId(firstSt?.id || '');
+    setBulkMoveSectionId(firstSec.id);
+    setBulkMoveItemIds(filteredItems.map(it => it.id));
+    setIsBulkMoveOpen(true);
+  };
+
+  const handleConfirmBulkMove = async () => {
+    if (isBulkMoving || bulkMoveItemIds.length === 0 || !bulkMoveSectionId) return;
+    triggerHaptic('tap');
+    setIsBulkMoving(true);
+    try {
+      const movedCount = await moveItemsToSection(bulkMoveItemIds, bulkMoveSectionId);
+      const targetSec = sections.find(s => s.id === bulkMoveSectionId);
+      setIsBulkMoveOpen(false);
+      setBulkMoveItemIds([]);
+      triggerHaptic('success');
+      showToast(`📦 물건 ${movedCount}개를 "${targetSec?.name || '선택한 위치'}"로 옮겼어요!`, 2600, 'success');
+    } catch (err: any) {
+      triggerHaptic('warning');
+      showToast(err?.message || '물건 이동에 실패했어요. 잠시 후 다시 시도해 주세요.', 3000, 'warning');
+    } finally {
+      setIsBulkMoving(false);
+    }
+  };
 
   // 세부위치 변경 시 칸 내 검색·태그 필터 자동 초기화
   useEffect(() => {
@@ -487,10 +532,14 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
   useEffect(() => {
     if (!registerBackHandler) return;
 
-    const hasBackAction = !!viewItemId || isEditing || !!selectedSectionId || !!selectedStorageId || !!selectedSpaceId;
+    const hasBackAction = isBulkMoveOpen || !!viewItemId || isEditing || !!selectedSectionId || !!selectedStorageId || !!selectedSpaceId;
     
     if (hasBackAction) {
       const unregister = registerBackHandler(() => {
+        if (isBulkMoveOpen) {
+          if (!isBulkMoving) setIsBulkMoveOpen(false);
+          return true;
+        }
         if (isEditing) {
           return handleBackFromEdit();
         }
@@ -515,7 +564,7 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
       });
       return unregister;
     }
-  }, [registerBackHandler, viewItemId, isEditing, hasUnsavedChanges, selectedSectionId, selectedStorageId, selectedSpaceId]);
+  }, [registerBackHandler, isBulkMoveOpen, isBulkMoving, viewItemId, isEditing, hasUnsavedChanges, selectedSectionId, selectedStorageId, selectedSpaceId]);
 
 
 
@@ -1006,6 +1055,35 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {/* 상단 물건 개수 + 일괄 이동 버튼 바 */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px', marginBottom: '2px' }}>
+                <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-secondary)' }}>
+                  보관된 물건 {filteredItems.length}개
+                </span>
+                {canEditItems && sections.some((s) => s.id !== selectedSectionId) && (
+                  <button
+                    type="button"
+                    onClick={openBulkMoveSheet}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '5px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(49, 130, 246, 0.25)',
+                      background: 'var(--toss-blue-light)',
+                      color: 'var(--toss-blue)',
+                      fontSize: '12.5px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ArrowRightLeft size={13} />
+                    <span>일괄 이동</span>
+                  </button>
+                )}
+              </div>
+
               {/* 상단 검색 + 보기 전환 + 태그 필터 바 (물건 2개 이상일 때 표시) */}
               {filteredItems.length >= 2 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '2px' }}>
@@ -2111,6 +2189,242 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
           );
         })()}
       </BottomSheet>
+      {/* [Phase 3 Step 8] 물건 일괄 이동 바텀시트 */}
+      <BottomSheet
+        isOpen={isBulkMoveOpen}
+        onClose={() => {
+          if (!isBulkMoving) setIsBulkMoveOpen(false);
+        }}
+        title="물건 일괄 이동"
+      >
+        {selectedSectionId && (() => {
+          const validTargetSections = sections.filter((sec) => sec.id !== selectedSectionId);
+          const validStorageIds = new Set(validTargetSections.map((sec) => sec.storage_id));
+          const validTargetStorages = storages.filter((st) => validStorageIds.has(st.id));
+          const validSpaceIds = new Set(validTargetStorages.map((st) => st.space_id));
+          const validTargetSpaces = spaces.filter((sp) => validSpaceIds.has(sp.id));
+
+          const storagesInSpace = validTargetStorages.filter((st) => st.space_id === bulkMoveSpaceId);
+          const sectionsInStorage = validTargetSections.filter((sec) => sec.storage_id === bulkMoveStorageId);
+          const validSelectedIds = bulkMoveItemIds.filter((id) => filteredItems.some((it) => it.id === id));
+          const isAllSelected = validSelectedIds.length === filteredItems.length && filteredItems.length > 0;
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '8px' }}>
+              {/* 1. 옮길 물건 선택 */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                    옮길 물건 ({validSelectedIds.length}/{filteredItems.length} 선택)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tickWeak');
+                      setBulkMoveItemIds(isAllSelected ? [] : filteredItems.map((it) => it.id));
+                    }}
+                    style={{
+                      border: 'none',
+                      background: '#f1f5f9',
+                      color: 'var(--text-secondary)',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      padding: '4px 10px',
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isAllSelected ? '전체 해제' : '전체 선택'}
+                  </button>
+                </div>
+
+                <div style={{ maxHeight: '200px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px', padding: '2px' }}>
+                  {filteredItems.map((it) => {
+                    const checked = validSelectedIds.includes(it.id);
+                    return (
+                      <button
+                        key={`bulk-move-${it.id}`}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tickWeak');
+                          setBulkMoveItemIds((prev) =>
+                            prev.includes(it.id) ? prev.filter((x) => x !== it.id) : [...prev, it.id]
+                          );
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          padding: '8px 10px',
+                          borderRadius: '11px',
+                          border: checked ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-light)',
+                          background: checked ? 'rgba(49, 130, 246, 0.05)' : '#ffffff',
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{
+                          width: '20px',
+                          height: '20px',
+                          borderRadius: '6px',
+                          border: checked ? 'none' : '1.5px solid #cbd5e1',
+                          background: checked ? 'var(--toss-blue)' : '#ffffff',
+                          color: '#ffffff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}>
+                          {checked && <Check size={13} strokeWidth={3} />}
+                        </div>
+                        {it.image_url ? (
+                          <img src={it.image_url} alt={it.name} style={{ width: '30px', height: '30px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0, background: '#f8fafc' }} />
+                        ) : (
+                          <div style={{ width: '30px', height: '30px', borderRadius: '6px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '15px', flexShrink: 0 }}>
+                            📦
+                          </div>
+                        )}
+                        <div style={{ flex: 1, minWidth: 0, fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {it.name}
+                          {it.quantity > 1 && (
+                            <span style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginLeft: '5px', fontWeight: '600' }}>
+                              x{it.quantity}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. 옮길 목표 위치 선택 */}
+              <div style={{
+                padding: '12px',
+                borderRadius: '14px',
+                background: '#f8fafc',
+                border: '1px solid var(--border-light)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}>
+                <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                  📍 옮길 위치 선택
+                </div>
+                <select
+                  value={bulkMoveSpaceId}
+                  onChange={(e) => {
+                    const nextSpaceId = e.target.value;
+                    setBulkMoveSpaceId(nextSpaceId);
+                    const nextSts = validTargetStorages.filter((st) => st.space_id === nextSpaceId);
+                    const firstSt = nextSts[0];
+                    setBulkMoveStorageId(firstSt?.id || '');
+                    const nextSecs = firstSt ? validTargetSections.filter((sec) => sec.storage_id === firstSt.id) : [];
+                    setBulkMoveSectionId(nextSecs[0]?.id || '');
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-medium)',
+                    background: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: '600',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {validTargetSpaces.map((sp) => (
+                    <option key={sp.id} value={sp.id}>공간: {sp.name}</option>
+                  ))}
+                </select>
+                <select
+                  value={bulkMoveStorageId}
+                  onChange={(e) => {
+                    const nextStId = e.target.value;
+                    setBulkMoveStorageId(nextStId);
+                    const nextSecs = validTargetSections.filter((sec) => sec.storage_id === nextStId);
+                    setBulkMoveSectionId(nextSecs[0]?.id || '');
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-medium)',
+                    background: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: '600',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {storagesInSpace.map((st) => (
+                    <option key={st.id} value={st.id}>수납처: {st.name}</option>
+                  ))}
+                </select>
+                <select
+                  value={bulkMoveSectionId}
+                  onChange={(e) => setBulkMoveSectionId(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1.5px solid var(--toss-blue)',
+                    background: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: '700',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {sectionsInStorage.map((sec) => (
+                    <option key={sec.id} value={sec.id}>세부 위치: {sec.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 3. 하단 액션 */}
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={isBulkMoving}
+                  onClick={() => setIsBulkMoveOpen(false)}
+                  style={{
+                    flex: 1,
+                    padding: '13px',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: '#f1f5f9',
+                    color: 'var(--text-secondary)',
+                    fontSize: '14px',
+                    fontWeight: '700',
+                    cursor: isBulkMoving ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  disabled={isBulkMoving || validSelectedIds.length === 0 || !bulkMoveSectionId}
+                  onClick={handleConfirmBulkMove}
+                  style={{
+                    flex: 1.6,
+                    padding: '13px',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: 'var(--toss-blue)',
+                    color: '#ffffff',
+                    fontSize: '14px',
+                    fontWeight: '700',
+                    cursor: isBulkMoving || validSelectedIds.length === 0 || !bulkMoveSectionId ? 'not-allowed' : 'pointer',
+                    opacity: isBulkMoving || validSelectedIds.length === 0 || !bulkMoveSectionId ? 0.5 : 1,
+                  }}
+                >
+                  {isBulkMoving ? '이동 중...' : `선택한 ${validSelectedIds.length}개 이동`}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </BottomSheet>
+
       <ImagePickerBottomSheet
         isOpen={imagePickerTarget !== null}
         onClose={() => setImagePickerTarget(null)}

@@ -9,7 +9,7 @@ import {
   Settings, MapPin, ChevronRight, ChevronDown, ArrowLeft, Plus, Trash2, Edit2, 
   Link2, CheckCircle2, AlertCircle, Loader2, Camera, X, RotateCcw,
   Cloud, Bell, AlertTriangle, UserX, User, Star,
-  KeyRound, Copy, Check, ShieldCheck, Sparkles
+  KeyRound, Copy, Check, ShieldCheck, Sparkles, ArrowRightLeft
 } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
@@ -108,6 +108,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     spaces, storages, sections, items, trashedItems,
     createSpace, createStorage, createSection,
     deleteLocationWithGuard, moveItemsToSection,
+    moveStorageToSpace, moveSectionToStorage,
     updateSpace, updateStorage, updateSection,
     restoreItem, permanentlyDeleteItem, emptyTrash,
     uploadImage,
@@ -155,6 +156,107 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     });
     return unregister;
   }, [registerBackHandler, deleteGuardTarget, deleteGuardStep, isDeletingLocation]);
+
+  // [Phase 3 Step 8] 수납처 / 세부위치 통째 이동 바텀시트 상태 (소유자 전용)
+  const [relocateTarget, setRelocateTarget] = useState<{
+    type: 'storage' | 'section';
+    id: string;
+    name: string;
+    currentPath: string;
+    currentParentId: string;
+  } | null>(null);
+  const [relocateSpaceId, setRelocateSpaceId] = useState('');
+  const [relocateStorageId, setRelocateStorageId] = useState('');
+  const [isRelocating, setIsRelocating] = useState(false);
+
+  const openRelocateSheet = (type: 'storage' | 'section', id: string) => {
+    if (!canManageStructure) {
+      showToast('보관위치 이동은 보관소 소유자만 할 수 있어요.', 2500, 'info');
+      return;
+    }
+    triggerHaptic('tap');
+    if (type === 'storage') {
+      const targetSt = storages.find((s) => s.id === id);
+      if (!targetSt) return;
+      const otherSpaces = spaces.filter((sp) => sp.id !== targetSt.space_id);
+      if (otherSpaces.length === 0) {
+        showToast('이동할 수 있는 다른 공간이 없어요.', 2400, 'info');
+        return;
+      }
+      const curSpace = spaces.find((sp) => sp.id === targetSt.space_id);
+      setRelocateSpaceId(otherSpaces[0].id);
+      setRelocateStorageId('');
+      setRelocateTarget({
+        type: 'storage',
+        id,
+        name: targetSt.name,
+        currentPath: curSpace ? `${curSpace.name} > ${targetSt.name}` : targetSt.name,
+        currentParentId: targetSt.space_id,
+      });
+    } else {
+      const targetSec = sections.find((se) => se.id === id);
+      if (!targetSec) return;
+      const otherStorages = storages.filter((st) => st.id !== targetSec.storage_id);
+      if (otherStorages.length === 0) {
+        showToast('이동할 수 있는 다른 수납처가 없어요.', 2400, 'info');
+        return;
+      }
+      const curSt = storages.find((st) => st.id === targetSec.storage_id);
+      const curSp = spaces.find((sp) => sp.id === curSt?.space_id);
+      const firstOtherSt = otherStorages[0];
+      setRelocateSpaceId(firstOtherSt.space_id);
+      setRelocateStorageId(firstOtherSt.id);
+      setRelocateTarget({
+        type: 'section',
+        id,
+        name: targetSec.name,
+        currentPath: [curSp?.name, curSt?.name, targetSec.name].filter(Boolean).join(' > '),
+        currentParentId: targetSec.storage_id,
+      });
+    }
+  };
+
+  const handleConfirmRelocate = async () => {
+    if (!relocateTarget || isRelocating) return;
+    triggerHaptic('tap');
+    setIsRelocating(true);
+    try {
+      if (relocateTarget.type === 'storage') {
+        if (!relocateSpaceId) return;
+        await moveStorageToSpace(relocateTarget.id, relocateSpaceId);
+        const destSpace = spaces.find((sp) => sp.id === relocateSpaceId);
+        setExpandedSpaces((prev) => ({ ...prev, [relocateSpaceId]: true }));
+        setRelocateTarget(null);
+        triggerHaptic('success');
+        showToast(`📦 "${relocateTarget.name}"을(를) "${destSpace?.name || '선택한 공간'}"으로 옮겼어요!`, 2800, 'success');
+      } else {
+        if (!relocateStorageId) return;
+        await moveSectionToStorage(relocateTarget.id, relocateStorageId);
+        const destSt = storages.find((st) => st.id === relocateStorageId);
+        if (destSt) {
+          setExpandedSpaces((prev) => ({ ...prev, [destSt.space_id]: true }));
+          setExpandedStorages((prev) => ({ ...prev, [destSt.id]: true }));
+        }
+        setRelocateTarget(null);
+        triggerHaptic('success');
+        showToast(`📍 "${relocateTarget.name}"을(를) "${destSt?.name || '선택한 수납처'}"로 옮겼어요!`, 2800, 'success');
+      }
+    } catch (err: any) {
+      triggerHaptic('warning');
+      showToast(err?.message || '위치 이동에 실패했어요. 잠시 후 다시 시도해 주세요.', 3200, 'warning');
+    } finally {
+      setIsRelocating(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!registerBackHandler || !relocateTarget) return;
+    const unregister = registerBackHandler(() => {
+      if (!isRelocating) setRelocateTarget(null);
+      return true;
+    });
+    return unregister;
+  }, [registerBackHandler, relocateTarget, isRelocating]);
 
   // [보관위치 관리] 통합 새 보관위치 추가 바텀시트 상태 (등록/수정과 동일한 EditLocationPicker 사용)
   const [isAddLocationSheetOpen, setIsAddLocationSheetOpen] = useState(false);
@@ -3188,6 +3290,22 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                   >
                                     <Plus size={12} /> 세부위치 추가
                                   </button>
+                                  {canManageStructure && spaces.length > 1 && (
+                                    <button
+                                      type="button"
+                                      title="다른 공간으로 통째 이동"
+                                      aria-label="다른 공간으로 이동"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openRelocateSheet('storage', st.id);
+                                      }}
+                                      style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '4px', cursor: 'pointer', display: 'flex' }}
+                                      onMouseEnter={(e) => e.currentTarget.style.color = 'var(--toss-blue)'}
+                                      onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
+                                    >
+                                      <ArrowRightLeft size={14} />
+                                    </button>
+                                  )}
                                   <button 
                                     onClick={(e) => {
                                       e.stopPropagation();
@@ -3240,6 +3358,19 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                         </span>
                                       </div>
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        {canManageStructure && storages.length > 1 && (
+                                          <button
+                                            type="button"
+                                            title="다른 수납처로 통째 이동"
+                                            aria-label="다른 수납처로 이동"
+                                            onClick={() => openRelocateSheet('section', se.id)}
+                                            style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '2px', cursor: 'pointer', display: 'flex' }}
+                                            onMouseEnter={(e) => e.currentTarget.style.color = 'var(--toss-blue)'}
+                                            onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
+                                          >
+                                            <ArrowRightLeft size={12} />
+                                          </button>
+                                        )}
                                         <button 
                                           onClick={() => handleStartEditLocation('section', se.id)}
                                           style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '2px', cursor: 'pointer', display: 'flex' }}
@@ -5769,6 +5900,167 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </button>
                 </div>
               )}
+            </div>
+          );
+        })()}
+      </BottomSheet>
+      {/* [Phase 3 Step 8] 수납처 / 세부위치 통째 이동 바텀시트 */}
+      <BottomSheet
+        isOpen={Boolean(relocateTarget)}
+        onClose={() => {
+          if (!isRelocating) setRelocateTarget(null);
+        }}
+        title={relocateTarget?.type === 'storage' ? '수납처 통째 이동' : '세부 위치 통째 이동'}
+      >
+        {relocateTarget && (() => {
+          const isStorageMove = relocateTarget.type === 'storage';
+          const childSecs = isStorageMove
+            ? sections.filter((se) => se.storage_id === relocateTarget.id)
+            : [];
+          const childSecIds = isStorageMove ? childSecs.map((se) => se.id) : [relocateTarget.id];
+          const childItemCount = items.filter((it) => childSecIds.includes(it.section_id)).length;
+
+          const candidateSpaces = isStorageMove
+            ? spaces.filter((sp) => sp.id !== relocateTarget.currentParentId)
+            : spaces.filter((sp) =>
+                storages.some((st) => st.space_id === sp.id && st.id !== relocateTarget.currentParentId)
+              );
+
+          const candidateStoragesInSpace = !isStorageMove
+            ? storages.filter(
+                (st) => st.space_id === relocateSpaceId && st.id !== relocateTarget.currentParentId
+              )
+            : [];
+
+          const canSubmit = isStorageMove ? Boolean(relocateSpaceId) : Boolean(relocateStorageId);
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '8px' }}>
+              {/* 이동 대상 요약 */}
+              <div style={{
+                padding: '13px 14px',
+                borderRadius: '14px',
+                background: '#f8fafc',
+                border: '1px solid var(--border-light)',
+              }}>
+                <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '5px' }}>
+                  "{relocateTarget.currentPath}"
+                </div>
+                <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                  {isStorageMove
+                    ? `하위 세부위치 ${childSecs.length}개와 물건 ${childItemCount}개가 손실 없이 통째로 함께 이동해요.`
+                    : `안에 들어 있는 물건 ${childItemCount}개가 손실 없이 통째로 함께 이동해요.`}
+                </div>
+              </div>
+
+              {/* 목표 위치 선택 */}
+              <div style={{
+                padding: '12px',
+                borderRadius: '14px',
+                background: '#f8fafc',
+                border: '1px solid var(--border-light)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}>
+                <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                  {isStorageMove ? '📍 이동할 공간 선택' : '📍 이동할 공간 · 수납처 선택'}
+                </div>
+
+                <select
+                  value={relocateSpaceId}
+                  onChange={(e) => {
+                    const nextSpaceId = e.target.value;
+                    setRelocateSpaceId(nextSpaceId);
+                    if (!isStorageMove) {
+                      const nextSts = storages.filter(
+                        (st) => st.space_id === nextSpaceId && st.id !== relocateTarget.currentParentId
+                      );
+                      setRelocateStorageId(nextSts[0]?.id || '');
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: isStorageMove ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
+                    background: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: isStorageMove ? '700' : '600',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {candidateSpaces.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      공간: {sp.name}
+                    </option>
+                  ))}
+                </select>
+
+                {!isStorageMove && (
+                  <select
+                    value={relocateStorageId}
+                    onChange={(e) => setRelocateStorageId(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1.5px solid var(--toss-blue)',
+                      background: '#ffffff',
+                      fontSize: '13.5px',
+                      fontWeight: '700',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {candidateStoragesInSpace.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        수납처: {st.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* 하단 액션 */}
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={isRelocating}
+                  onClick={() => setRelocateTarget(null)}
+                  style={{
+                    flex: 1,
+                    padding: '13px',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: '#f1f5f9',
+                    color: 'var(--text-secondary)',
+                    fontSize: '14px',
+                    fontWeight: '700',
+                    cursor: isRelocating ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  disabled={isRelocating || !canSubmit}
+                  onClick={handleConfirmRelocate}
+                  style={{
+                    flex: 1.6,
+                    padding: '13px',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: 'var(--toss-blue)',
+                    color: '#ffffff',
+                    fontSize: '14px',
+                    fontWeight: '700',
+                    cursor: isRelocating || !canSubmit ? 'not-allowed' : 'pointer',
+                    opacity: isRelocating || !canSubmit ? 0.5 : 1,
+                  }}
+                >
+                  {isRelocating ? '이동 중...' : '통째로 이동하기'}
+                </button>
+              </div>
             </div>
           );
         })()}

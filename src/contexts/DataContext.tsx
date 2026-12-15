@@ -35,6 +35,8 @@ interface DataContextType {
     targetSectionId?: string
   ) => Promise<{ movedCount: number; trashedCount: number }>;
   moveItemsToSection: (itemIds: string[], targetSectionId: string) => Promise<number>;
+  moveStorageToSpace: (storageId: string, targetSpaceId: string) => Promise<StorageUnit>;
+  moveSectionToStorage: (sectionId: string, targetStorageId: string) => Promise<Section>;
   
   createItem: (
     sectionId: string,
@@ -474,6 +476,50 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return movedCount;
   };
 
+  // [Phase 3 Step 8] 수납처를 다른 공간으로 통째 이동 (하위 세부위치 및 물건 그대로 유지)
+  const moveStorageToSpace = async (storageId: string, targetSpaceId: string): Promise<StorageUnit> => {
+    const targetStorage = storages.find(st => st.id === storageId);
+    if (!targetStorage) throw new Error('이동할 수납처를 찾을 수 없습니다.');
+    if (targetStorage.space_id === targetSpaceId) {
+      throw new Error('이미 해당 공간에 있는 수납처입니다.');
+    }
+    const isDuplicate = storages.some(
+      st =>
+        st.id !== storageId &&
+        st.space_id === targetSpaceId &&
+        st.name.trim().toLowerCase() === targetStorage.name.trim().toLowerCase()
+    );
+    if (isDuplicate) {
+      throw new Error(`이동할 공간에 이미 "${targetStorage.name}" 이름의 수납처가 있어요. 이름을 바꾼 뒤 이동해 주세요.`);
+    }
+
+    const updated = await dbService.storages.update(storageId, { space_id: targetSpaceId });
+    setStorages(prev => prev.map(st => st.id === storageId ? updated : st).sort((a, b) => a.name.localeCompare(b.name)));
+    return updated;
+  };
+
+  // [Phase 3 Step 8] 세부위치를 다른 수납처로 통째 이동 (하위 물건 그대로 유지)
+  const moveSectionToStorage = async (sectionId: string, targetStorageId: string): Promise<Section> => {
+    const targetSection = sections.find(se => se.id === sectionId);
+    if (!targetSection) throw new Error('이동할 세부 위치를 찾을 수 없습니다.');
+    if (targetSection.storage_id === targetStorageId) {
+      throw new Error('이미 해당 수납처에 있는 세부 위치입니다.');
+    }
+    const isDuplicate = sections.some(
+      se =>
+        se.id !== sectionId &&
+        se.storage_id === targetStorageId &&
+        se.name.trim().toLowerCase() === targetSection.name.trim().toLowerCase()
+    );
+    if (isDuplicate) {
+      throw new Error(`이동할 수납처에 이미 "${targetSection.name}" 이름의 세부 위치가 있어요. 이름을 바꾼 뒤 이동해 주세요.`);
+    }
+
+    const updated = await dbService.sections.update(sectionId, { storage_id: targetStorageId });
+    setSections(prev => prev.map(se => se.id === sectionId ? updated : se).sort((a, b) => a.name.localeCompare(b.name)));
+    return updated;
+  };
+
   // [Phase 3 Step 7] 상위 위치 삭제 시 하위 물건 보존 가드 (다른 위치로 이동 / 30일 휴지통 / 빈 위치 일괄 삭제)
   const deleteLocationWithGuard = async (
     type: 'space' | 'storage' | 'section',
@@ -710,6 +756,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteSection,
         deleteLocationWithGuard,
         moveItemsToSection,
+        moveStorageToSpace,
+        moveSectionToStorage,
         createItem,
         updateItem,
         toggleItemCheckOut,
