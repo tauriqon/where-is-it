@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
-import { Search, Archive, ChevronRight, Clock } from 'lucide-react';
+import { Search, Archive, ChevronRight, Clock, Pin } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
 import ItemDetailBottomSheet from './ItemDetailBottomSheet';
@@ -39,7 +39,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onZoomImage, 
   registerBackHandler
 }) => {
-  const { spaces, storages, sections, items, loading } = useData();
+  const { spaces, storages, sections, items, loading, pinnedItemIds, togglePinItem } = useData();
 
   // 유통기한 도래 물건 전체보기 바텀시트 열림 상태
   const [isExpirationSheetOpen, setIsExpirationSheetOpen] = useState(false);
@@ -51,6 +51,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const [isRecentSheetOpen, setIsRecentSheetOpen] = useState(false);
   const [recentPeriodFilter, setRecentPeriodFilter] = useState<'7d' | '30d' | 'all'>('30d');
   const [recentSheetVisibleCount, setRecentSheetVisibleCount] = useState(30);
+
+  // [Phase 3 Step 9] 자주 찾는 물건(핀) 전체보기 바텀시트 열림 상태
+  const [isPinnedSheetOpen, setIsPinnedSheetOpen] = useState(false);
 
   // 물건 상세 바텀시트 열림 상태 (홈 화면 위에서 오버레이 팝업)
   const [viewItemId, setViewItemId] = useState<string | null>(null);
@@ -83,6 +86,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     });
     return unregister;
   }, [registerBackHandler, isRecentSheetOpen]);
+
+  useEffect(() => {
+    if (!registerBackHandler || !isPinnedSheetOpen) return;
+    const unregister = registerBackHandler(() => {
+      setIsPinnedSheetOpen(false);
+      return true;
+    });
+    return unregister;
+  }, [registerBackHandler, isPinnedSheetOpen]);
 
   // 최근 정리한 물건 노출 개수 (기본 6개, 1컷 다중 등록 직후에는 등록된 개수만큼 유동 확장)
   const recentDisplayLimit = (() => {
@@ -142,6 +154,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       const bTime = new Date(b.updated_at || b.created_at).getTime();
       return bTime - aTime;
     });
+
+  // [Phase 3 Step 9] 자주 찾는 물건 (기기별 핀 고정 순서 유지 + 삭제된 물건 자동 제외)
+  const pinnedItems = pinnedItemIds
+    .map((id) => items.find((it) => it.id === id))
+    .filter((it): it is NonNullable<typeof it> => Boolean(it));
 
   const expirationImminentItems = [...items]
     .filter(it => it.expiration_date && getDDay(it.expiration_date) <= notifyDays)
@@ -531,6 +548,116 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   </div>
                 </div>
                 <ChevronRight size={16} color="#ea580c" style={{ flexShrink: 0 }} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 4-3. [Phase 3 Step 9] 자주 찾는 물건 📌 핀 고정 (가로 스크롤 컴팩트 카드, 1개 이상일 때만 노출) */}
+      {pinnedItems.length > 0 && (
+        <div style={{ marginBottom: '20px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <h2 className="h2-title" style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>자주 찾는 물건</h2>
+              <span style={{
+                fontSize: '11.5px',
+                fontWeight: '700',
+                color: 'var(--toss-blue)',
+                background: 'var(--toss-blue-light)',
+                padding: '2px 8px',
+                borderRadius: '999px',
+              }}>
+                {pinnedItems.length}
+              </span>
+            </div>
+            {pinnedItems.length > 3 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tickWeak');
+                  setIsPinnedSheetOpen(true);
+                }}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  color: 'var(--toss-blue)',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '2px',
+                  padding: '2px 0',
+                }}
+              >
+                <span>더보기</span>
+                <ChevronRight size={14} />
+              </button>
+            )}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              gap: '8px',
+              overflowX: 'auto',
+              paddingBottom: '4px',
+              WebkitOverflowScrolling: 'touch',
+              scrollbarWidth: 'none',
+            }}
+          >
+            {pinnedItems.map((item) => (
+              <div
+                key={`pinned-${item.id}`}
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setViewItemId(item.id);
+                  setIsItemDetailOpen(true);
+                }}
+                style={{
+                  minWidth: '146px',
+                  maxWidth: '158px',
+                  flexShrink: 0,
+                  padding: '10px 11px',
+                  borderRadius: '14px',
+                  background: '#ffffff',
+                  border: '1px solid rgba(49, 130, 246, 0.22)',
+                  boxShadow: '0 2px 8px rgba(49, 130, 246, 0.05)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '7px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '6px' }}>
+                  {item.image_url ? (
+                    <img
+                      src={item.image_url}
+                      alt={item.name}
+                      style={{ width: '38px', height: '38px', borderRadius: '8px', objectFit: 'cover', background: '#f8fafc', flexShrink: 0 }}
+                    />
+                  ) : (
+                    <div style={{ width: '38px', height: '38px', borderRadius: '8px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>
+                      📦
+                    </div>
+                  )}
+                  {item.is_checked_out ? (
+                    <span style={{ fontSize: '10px', fontWeight: '700', color: '#c2410c', background: '#ffedd5', border: '1px solid #fed7aa', padding: '1px 5px', borderRadius: '5px', flexShrink: 0 }}>
+                      📤 꺼냄
+                    </span>
+                  ) : (
+                    <Pin size={13} color="var(--toss-blue)" fill="var(--toss-blue)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                  )}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {item.name}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '2px' }}>
+                    {getItemPath(item.section_id)}
+                  </div>
+                </div>
               </div>
             ))}
           </div>
@@ -997,6 +1124,86 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               )}
             </div>
           )}
+        </div>
+      </BottomSheet>
+
+      {/* [Phase 3 Step 9] 자주 찾는 물건 전체보기 바텀시트 */}
+      <BottomSheet
+        isOpen={isPinnedSheetOpen}
+        onClose={() => setIsPinnedSheetOpen(false)}
+        title={`자주 찾는 물건 (${pinnedItems.length})`}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {pinnedItems.map((item) => (
+            <div
+              key={`pinned-sheet-${item.id}`}
+              className="toss-card toss-card-interactive"
+              style={{
+                margin: 0,
+                padding: '10px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+              }}
+              onClick={() => {
+                triggerHaptic('tap');
+                setIsPinnedSheetOpen(false);
+                setViewItemId(item.id);
+                setIsItemDetailOpen(true);
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0 }}>
+                {item.image_url ? (
+                  <img
+                    src={item.image_url}
+                    alt={item.name}
+                    style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'contain', background: '#f8f9fa', flexShrink: 0 }}
+                  />
+                ) : (
+                  <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>
+                    📦
+                  </div>
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '2px' }}>
+                    <h4 style={{ fontSize: '15px', fontWeight: '600', margin: 0, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {item.name}
+                    </h4>
+                    {item.is_checked_out && (
+                      <span style={{ fontSize: '10px', fontWeight: '700', color: '#c2410c', background: '#ffedd5', border: '1px solid #fed7aa', padding: '1px 5px', borderRadius: '4px', flexShrink: 0 }}>
+                        📤 꺼냄
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', margin: 0 }}>
+                    {getItemPath(item.section_id)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  triggerHaptic('tickWeak');
+                  togglePinItem(item.id);
+                }}
+                style={{
+                  border: '1px solid var(--border-medium)',
+                  background: '#f8fafc',
+                  color: 'var(--text-secondary)',
+                  fontSize: '11.5px',
+                  fontWeight: '700',
+                  padding: '5px 9px',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                해제
+              </button>
+            </div>
+          ))}
         </div>
       </BottomSheet>
 

@@ -57,6 +57,9 @@ interface DataContextType {
   emptyTrash: () => Promise<void>;
   uploadImage: (file: File) => Promise<string>;
   allTags: string[];
+  pinnedItemIds: string[];
+  isItemPinned: (itemId: string) => boolean;
+  togglePinItem: (itemId: string) => boolean;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
@@ -90,8 +93,52 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [sections, setSections] = useState<Section[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [trashedItems, setTrashedItems] = useState<Item[]>([]);
+  const [pinnedItemIds, setPinnedItemIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [dbError, setDbError] = useState<string | null>(null);
+
+  // [Phase 3 Step 9] 보관소별 기기 로컬 핀(자주 찾는 물건) 로드
+  useEffect(() => {
+    if (!activeGroup?.id) {
+      setPinnedItemIds([]);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`wii_pinned_items_${activeGroup.id}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setPinnedItemIds(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []);
+    } catch {
+      setPinnedItemIds([]);
+    }
+  }, [activeGroup?.id]);
+
+  const isItemPinned = useCallback(
+    (itemId: string) => pinnedItemIds.includes(itemId),
+    [pinnedItemIds]
+  );
+
+  const togglePinItem = useCallback(
+    (itemId: string): boolean => {
+      let nextPinned = false;
+      setPinnedItemIds((prev) => {
+        const exists = prev.includes(itemId);
+        nextPinned = !exists;
+        const nextList = exists
+          ? prev.filter((id) => id !== itemId)
+          : [itemId, ...prev].slice(0, 20);
+        if (activeGroup?.id) {
+          try {
+            localStorage.setItem(`wii_pinned_items_${activeGroup.id}`, JSON.stringify(nextList));
+          } catch {
+            // ignore storage quota errors
+          }
+        }
+        return nextList;
+      });
+      return nextPinned;
+    },
+    [activeGroup?.id]
+  );
 
   // 워크스페이스 내 전체 등록된 유니크 태그 목록 자동 추출 (자주 쓰는 빈도순 우선 정렬)
   const allTags = React.useMemo(() => {
@@ -783,6 +830,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         emptyTrash,
         uploadImage,
         allTags,
+        pinnedItemIds,
+        isItemPinned,
+        togglePinItem,
       }}
     >
       {children}

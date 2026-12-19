@@ -14,6 +14,7 @@ import EditLocationPicker from './EditLocationPicker';
 import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
 import CheckOutStatusBar from './CheckOutStatusBar';
+import PinToggleButton from './PinToggleButton';
 import QuickMoveItemSheet from './QuickMoveItemSheet';
 import { showToast, showCustomConfirm } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
@@ -1957,6 +1958,7 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
 
               {/* [Phase 3 Step 6] [보관 중 / 꺼냄] 원탭 상태 토글 */}
               <CheckOutStatusBar item={currentItem} />
+              <PinToggleButton item={currentItem} />
 
               {/* 보관 위치 경로 카드 (위치 사진이 있을 때만 썸네일 표시) */}
               <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px 14px' }}>
