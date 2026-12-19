@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
-import { Search, Archive, ChevronRight, Clock, Pin } from 'lucide-react';
+import { Search, Archive, ChevronRight, Clock, Pin, Sparkles } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
 import ItemDetailBottomSheet from './ItemDetailBottomSheet';
@@ -697,22 +697,110 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
 
         {recentActivityItems.length === 0 ? (
-          <div 
-            style={{
-              background: 'var(--bg-subtle)',
-              borderRadius: 'var(--radius-md)',
-              padding: '40px 20px',
-              textAlign: 'center',
-              color: 'var(--text-tertiary)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '8px'
-            }}
-          >
-            <Archive size={32} strokeWidth={1.5} />
-            <span style={{ fontSize: '15px' }}>등록된 물건이 아직 없습니다.</span>
-          </div>
+          items.length === 0 ? (
+            <div
+              style={{
+                background: 'linear-gradient(180deg, #f4f8ff 0%, #ffffff 100%)',
+                border: '1px solid rgba(49, 130, 246, 0.2)',
+                borderRadius: '18px',
+                padding: '22px 16px 18px',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '12px',
+              }}
+            >
+              <div style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>
+                30초 만에 첫 물건을 기록해 보세요!
+              </div>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.45 }}>
+                서랍 사진 1장만 찍으면 AI가 여러 물건을 한 번에 정리해 드려요.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  onNavigateTab('add', { initialMode: 'multi' });
+                }}
+                style={{
+                  width: '100%',
+                  padding: '13px 14px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: 'var(--toss-blue)',
+                  color: '#ffffff',
+                  fontSize: '14.5px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  boxShadow: '0 4px 12px rgba(49, 130, 246, 0.22)',
+                }}
+              >
+                <Sparkles size={16} />
+                <span>서랍 사진 1장으로 AI 다중 등록</span>
+              </button>
+
+              <div style={{ width: '100%', marginTop: '2px' }}>
+                <div style={{ fontSize: '11.5px', fontWeight: '600', color: 'var(--text-tertiary)', marginBottom: '7px' }}>
+                  또는 자주 잃어버리는 물건부터 바로 등록해 보세요
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px' }}>
+                  {[
+                    { icon: '🛂', label: '여권' },
+                    { icon: '💊', label: '상비약' },
+                    { icon: '🔌', label: '충전기 · 건전지' },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tickWeak');
+                        onNavigateTab('add', { presetName: preset.label });
+                      }}
+                      style={{
+                        padding: '7px 11px',
+                        borderRadius: '999px',
+                        border: '1px solid var(--border-medium)',
+                        background: '#ffffff',
+                        color: 'var(--text-primary)',
+                        fontSize: '12.5px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <span>{preset.icon}</span>
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div 
+              style={{
+                background: 'var(--bg-subtle)',
+                borderRadius: 'var(--radius-md)',
+                padding: '32px 20px',
+                textAlign: 'center',
+                color: 'var(--text-tertiary)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <Archive size={28} strokeWidth={1.5} />
+              <span style={{ fontSize: '14px' }}>현재 모든 물건이 꺼내 둔 상태예요.</span>
+            </div>
+          )
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
             {recentActivityItems.map((item) => (

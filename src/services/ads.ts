@@ -12,9 +12,9 @@ const STORAGE_KEYS = {
 } as const;
 
 // 광고 정책 상수
-export const MIN_ITEMS_FOR_ADS = 10; // 10개 이상 보관 시 노출 대상
-const SAVE_EDIT_FREQUENCY = 5; // 등록/수정 5회마다 1회
-const SEARCH_VIEW_FREQUENCY = 7; // 검색상세 7회마다 1회
+export const MIN_ITEMS_FOR_ADS = 5; // 5개 이상 보관 시 노출 대상
+const SAVE_EDIT_FREQUENCY = 4; // 등록/수정 4회마다 1회
+const SEARCH_VIEW_FREQUENCY = 5; // 검색상세 5회마다 1회
 const COOLDOWN_MS = 5 * 60 * 1000; // 최소 5분 시간 쿨다운 (300,000ms)
 const LOAD_TIMEOUT_MS = 8000; // 광고 로드 최대 대기 시간 (8초)
 const SHOW_START_TIMEOUT_MS = 10000; // 광고 시작 이벤트 대기 타임아웃 (10초)

@@ -74,12 +74,16 @@ interface AddTabProps {
   onNavigateTab: (tab: 'home' | 'explore' | 'add' | 'search' | 'settings', params?: any) => void;
   registerBackHandler?: (handler: () => boolean) => () => void;
   registerTabLeaveHandler?: (handler: (targetTab: string, params?: any) => boolean) => () => void;
+  initialParams?: { initialMode?: 'single' | 'multi'; presetName?: string } | null;
+  onClearParams?: () => void;
 }
 
 export const AddTab: React.FC<AddTabProps> = ({ 
   onNavigateTab, 
   registerBackHandler,
-  registerTabLeaveHandler
+  registerTabLeaveHandler,
+  initialParams,
+  onClearParams
 }) => {
   const { 
     spaces, storages, sections, items,
@@ -125,6 +129,21 @@ export const AddTab: React.FC<AddTabProps> = ({
     isPrivate?: boolean;
   };
   const [addMode, setAddMode] = useState<'single' | 'multi'>('single');
+
+  // [v1.2.0] 웰컴 화면/빈 홈 퀵 스타트에서 전달된 초기 모드 또는 추천 물건명 적용
+  useEffect(() => {
+    if (!initialParams) return;
+    if (initialParams.initialMode === 'multi') {
+      setAddMode('multi');
+    } else if (initialParams.initialMode === 'single') {
+      setAddMode('single');
+    }
+    if (initialParams.presetName) {
+      setAddMode('single');
+      setName(initialParams.presetName);
+    }
+    onClearParams?.();
+  }, [initialParams]);
   const [multiImageFile, setMultiImageFile] = useState<File | null>(null);
   const [multiImagePreview, setMultiImagePreview] = useState<string | null>(null);
   const [isAnalyzingMulti, setIsAnalyzingMulti] = useState(false);

@@ -9,7 +9,7 @@ import {
   Settings, MapPin, ChevronRight, ChevronDown, ArrowLeft, Plus, Trash2, Edit2, 
   Link2, CheckCircle2, AlertCircle, Loader2, Camera, X, RotateCcw,
   Cloud, Bell, AlertTriangle, UserX, User, Star,
-  KeyRound, Copy, Check, ShieldCheck, Sparkles, ArrowRightLeft, MoreHorizontal
+  KeyRound, Copy, Check, ShieldCheck, Sparkles, ArrowRightLeft, MoreHorizontal, BookOpen
 } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
@@ -96,13 +96,15 @@ interface SettingsTabProps {
   onChangeSubPage: (subPage: 'main' | 'manage' | 'add' | 'icons' | 'sync' | 'expiration' | 'reset' | 'profile' | 'recovery' | 'trash') => void;
   onNavigateTab: (tab: 'home' | 'explore' | 'add' | 'search' | 'settings', params?: any) => void;
   registerBackHandler?: (handler: () => boolean) => () => void;
+  onOpenWelcome?: () => void;
 }
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({ 
   subPage, 
   onChangeSubPage, 
   onNavigateTab,
-  registerBackHandler
+  registerBackHandler,
+  onOpenWelcome
 }) => {
   const { 
     spaces, storages, sections, items, trashedItems,
@@ -114,6 +116,19 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     uploadImage,
     refreshData
   } = useData();
+
+  // [v1.2.0] 30초 핵심 사용 가이드 바텀시트 상태
+  const [isGuideSheetOpen, setIsGuideSheetOpen] = useState(false);
+  const [openGuideIdx, setOpenGuideIdx] = useState<number | null>(0);
+
+  useEffect(() => {
+    if (!registerBackHandler || !isGuideSheetOpen) return;
+    const unregister = registerBackHandler(() => {
+      setIsGuideSheetOpen(false);
+      return true;
+    });
+    return unregister;
+  }, [registerBackHandler, isGuideSheetOpen]);
 
   // [Phase 3 Step 2] 휴지통 복원/영구삭제 진행 상태
   const [trashActionId, setTrashActionId] = useState<string | null>(null);
@@ -1359,6 +1374,37 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
           {/* Menu List Container */}
           <div style={{ background: '#fff', border: '1px solid var(--border-medium)', borderRadius: '18px', overflow: 'hidden', boxShadow: '0 4px 12px rgba(0,0,0,0.01)', display: 'flex', flexDirection: 'column' }}>
+            {/* 0. 30초 핵심 사용 가이드 */}
+            <div 
+              onClick={() => {
+                triggerHaptic('tap');
+                setOpenGuideIdx(0);
+                setIsGuideSheetOpen(true);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '14px 18px',
+                cursor: 'pointer',
+                borderBottom: '1px solid var(--border-light)',
+                transition: 'background var(--transition-fast)'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-subtle)'}
+              onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: '#eff6ff', color: 'var(--toss-blue)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <BookOpen size={19} />
+                </div>
+                <div>
+                  <span style={{ fontSize: '16px', fontWeight: '700', color: 'var(--text-primary)', display: 'block' }}>사용 가이드</span>
+                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px', display: 'block' }}>AI 1컷 다중 등록·꺼냄·공유 등 30초 핵심 정리</span>
+                </div>
+              </div>
+              <ChevronRight size={16} color="var(--text-tertiary)" />
+            </div>
+
             {/* 1. 보관위치 관리 */}
             <div 
               onClick={() => onChangeSubPage('manage')}
@@ -5792,6 +5838,137 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           );
         })()}
       </BottomSheet>
+      {/* [v1.2.0] 30초 핵심 사용 가이드 바텀시트 */}
+      <BottomSheet
+        isOpen={isGuideSheetOpen}
+        onClose={() => setIsGuideSheetOpen(false)}
+        title="30초 핵심 사용 가이드"
+        footer={
+          <div style={{ display: 'flex', gap: '8px' }}>
+            {onOpenWelcome && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setIsGuideSheetOpen(false);
+                  onOpenWelcome();
+                }}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: 'var(--toss-blue-light)',
+                  color: 'var(--toss-blue)',
+                  fontSize: '13.5px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                ✨ 첫 소개 화면 보기
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsGuideSheetOpen(false)}
+              style={{
+                flex: 1,
+                padding: '12px',
+                borderRadius: '12px',
+                border: 'none',
+                background: 'var(--toss-blue)',
+                color: '#ffffff',
+                fontSize: '14px',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              확인
+            </button>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingBottom: '4px' }}>
+          {[
+            {
+              emoji: '📸',
+              title: '1. 서랍 사진 1장으로 여러 물건 한 번에 등록',
+              desc: '하단 [+ 등록] 탭에서 [✨ 1컷 다중]을 선택해 서랍이나 선반을 한 번만 찍으세요. AI가 최대 12개 물건과 개별 사진·동의어 태그를 자동으로 뽑아 한 번에 저장해 드려요.',
+            },
+            {
+              emoji: '🔍',
+              title: '2. 정확한 이름이 기억 안 나도 검색',
+              desc: 'AI가 붙여준 동의어·상황 태그 덕분에 "상처 약", "충전 선"처럼 생각나는 말만 검색해도 바로 찾을 수 있어요.',
+            },
+            {
+              emoji: '📤',
+              title: '3. 꺼냄 표시 & 자주 찾는 물건 📌 고정',
+              desc: '물건을 꺼내 쓸 때 상세 화면에서 [꺼내기]를 누르면 홈 상단에 표시되어 분실을 막아줘요. 여권·상비약 같은 핵심 물건은 [고정]을 눌러 내 홈 상단에 고정해 두세요.',
+            },
+            {
+              emoji: '📦',
+              title: '4. 물건 이동 · 선택 정리 & 위치 통째 이동',
+              desc: '물건 상세의 [이동]으로 1개씩 바로 옮기거나, 위치 탐색의 [선택 정리]로 여러 물건을 한 번에 이동·삭제할 수 있어요. 설정 > 보관위치 관리(⋯)에서는 수납처나 칸을 통째로 옮길 수도 있어요.',
+            },
+            {
+              emoji: '👨‍👩‍👧‍👦',
+              title: '5. 가족 실시간 공유 & 30일 휴지통',
+              desc: '설정 > 가족 동기화에서 일회용 초대 코드로 가족을 초대하고 [보기 전용 / 공동 편집] 권한을 설정할 수 있어요. 실수로 지운 물건은 설정 > 휴지통에서 30일 내 원클릭 복원돼요.',
+            },
+          ].map((guide, idx) => {
+            const isOpen = openGuideIdx === idx;
+            return (
+              <div
+                key={guide.title}
+                style={{
+                  borderRadius: '14px',
+                  border: isOpen ? '1.5px solid rgba(49, 130, 246, 0.35)' : '1px solid var(--border-light)',
+                  background: isOpen ? 'rgba(49, 130, 246, 0.03)' : '#ffffff',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tickWeak');
+                    setOpenGuideIdx(isOpen ? null : idx);
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '13px 14px',
+                    border: 'none',
+                    background: 'transparent',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                    <span style={{ fontSize: '17px', flexShrink: 0 }}>{guide.emoji}</span>
+                    <span style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                      {guide.title}
+                    </span>
+                  </div>
+                  {isOpen ? (
+                    <ChevronDown size={16} color="var(--toss-blue)" style={{ flexShrink: 0 }} />
+                  ) : (
+                    <ChevronRight size={16} color="var(--text-tertiary)" style={{ flexShrink: 0 }} />
+                  )}
+                </button>
+                {isOpen && (
+                  <div style={{ padding: '0 14px 13px 39px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                    {guide.desc}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </BottomSheet>
+
       {/* [Phase 3 Step 8 UX 정리] 공간/수납처/세부위치 통합 관리(⋯) 바텀시트 */}
       <BottomSheet
         isOpen={Boolean(locationActionTarget)}

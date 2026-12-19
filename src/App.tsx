@@ -9,6 +9,7 @@ import AddTab from './components/AddTab';
 import SearchTab from './components/SearchTab';
 import SettingsTab from './components/SettingsTab';
 import BottomSheet from './components/BottomSheet';
+import WelcomeModal from './components/WelcomeModal';
 import { graniteEvent, closeView, generateHapticFeedback, Screen } from '@apps-in-toss/web-framework';
 import { APP_VERSION, ENABLE_FAMILY_SYNC } from './version';
 
@@ -39,7 +40,31 @@ export const triggerHaptic = (
 
 const AppContent: React.FC = () => {
   const { user, loading: authLoading, authError, activeGroup, myGroups, switchActiveGroup, submitJoinRequest, familyShareUnlockedUntil, isOwner: authIsOwner } = useAuth();
-  const { dbError } = useData();
+  const { dbError, items, loading: dataLoading } = useData();
+  const [addParams, setAddParams] = useState<{ initialMode?: 'single' | 'multi'; presetName?: string } | null>(null);
+  const [isWelcomeOpen, setIsWelcomeOpen] = useState(false);
+
+  // [v1.2.0 신규 사용자 활성화] 최초 방문(물건 0개 & 미확인) 시 1페이지 웰컴 모달 자동 노출
+  useEffect(() => {
+    if (authLoading || dataLoading || !user) return;
+    if (items.length > 0) return;
+    try {
+      if (localStorage.getItem('wii_onboarding_seen_v1') !== '1') {
+        setIsWelcomeOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [authLoading, dataLoading, user, items.length]);
+
+  const markWelcomeSeen = () => {
+    try {
+      localStorage.setItem('wii_onboarding_seen_v1', '1');
+    } catch {
+      // ignore
+    }
+    setIsWelcomeOpen(false);
+  };
   
   // 5대 탭 통합 정의 (미완료 등록 드래프트가 있거나 직전 등록 탭 상태인 경우 복구, 그 외에는 'home' 화면)
   const [activeTab, setActiveTab] = useState<'home' | 'explore' | 'add' | 'search' | 'settings'>(() => {
@@ -425,6 +450,9 @@ const AppContent: React.FC = () => {
     if (tab === 'explore' && params) {
       setExploreParams(params);
     }
+    if (tab === 'add' && params) {
+      setAddParams(params);
+    }
 
     let sub = 'main';
     // 설정 탭 내부 서브 라우팅 연계
@@ -707,6 +735,8 @@ const AppContent: React.FC = () => {
             onNavigateTab={handleNavigateTab} 
             registerBackHandler={registerBackHandler} 
             registerTabLeaveHandler={registerTabLeaveHandler}
+            initialParams={addParams}
+            onClearParams={() => setAddParams(null)}
           />
         )}
         {activeTab === 'search' && (
@@ -722,6 +752,7 @@ const AppContent: React.FC = () => {
             onChangeSubPage={handleSettingsSubPageChange}
             onNavigateTab={handleNavigateTab}
             registerBackHandler={registerBackHandler}
+            onOpenWelcome={() => setIsWelcomeOpen(true)}
           />
         )}
       </main>
@@ -1410,6 +1441,16 @@ const AppContent: React.FC = () => {
           </div>
         </div>
       )}
+      <WelcomeModal
+        isOpen={isWelcomeOpen}
+        onStartMultiScan={() => {
+          markWelcomeSeen();
+          handleNavigateTab('add', { initialMode: 'multi' });
+        }}
+        onBrowse={() => {
+          markWelcomeSeen();
+        }}
+      />
     </div>
   );
 };
