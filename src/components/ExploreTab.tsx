@@ -2280,14 +2280,6 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
         title="물건 선택 정리"
       >
         {selectedSectionId && (() => {
-          const hasMoveDestination = sections.some((sec) => sec.id !== selectedSectionId);
-          const validStorageIds = new Set(sections.map((sec) => sec.storage_id));
-          const validTargetStorages = storages.filter((st) => validStorageIds.has(st.id));
-          const validSpaceIds = new Set(validTargetStorages.map((st) => st.space_id));
-          const validTargetSpaces = spaces.filter((sp) => validSpaceIds.has(sp.id));
-
-          const storagesInSpace = validTargetStorages.filter((st) => st.space_id === bulkMoveSpaceId);
-          const sectionsInStorage = sections.filter((sec) => sec.storage_id === bulkMoveStorageId);
           const isSameAsCurrent = bulkMoveSectionId === selectedSectionId;
           const validSelectedIds = bulkMoveItemIds.filter((id) => filteredItems.some((it) => it.id === id));
           const isAllSelected = validSelectedIds.length === filteredItems.length && filteredItems.length > 0;
@@ -2305,7 +2297,6 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
               }}>
                 <button
                   type="button"
-                  disabled={!hasMoveDestination}
                   onClick={() => {
                     triggerHaptic('tickWeak');
                     setBulkActionMode('move');
@@ -2319,8 +2310,7 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
                     boxShadow: bulkActionMode === 'move' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
                     fontSize: '13px',
                     fontWeight: '700',
-                    cursor: hasMoveDestination ? 'pointer' : 'not-allowed',
-                    opacity: hasMoveDestination ? 1 : 0.45,
+                    cursor: 'pointer',
                   }}
                 >
                   📦 다른 위치로 이동
@@ -2438,92 +2428,20 @@ export const ExploreTab: React.FC<ExploreTabProps> = ({
 
               {/* 2. 모드별 옵션 영역 */}
               {bulkActionMode === 'move' ? (
-                <div style={{
-                  padding: '10px 11px',
-                  borderRadius: '12px',
-                  background: '#f8fafc',
-                  border: '1px solid var(--border-light)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                }}>
-                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)' }}>
-                    📍 옮길 위치 선택
-                  </div>
-                  <select
-                    value={bulkMoveSpaceId}
-                    onChange={(e) => {
-                      const nextSpaceId = e.target.value;
-                      setBulkMoveSpaceId(nextSpaceId);
-                      const nextSts = validTargetStorages.filter((st) => st.space_id === nextSpaceId);
-                      const firstSt = nextSts[0];
-                      setBulkMoveStorageId(firstSt?.id || '');
-                      const nextSecs = firstSt ? sections.filter((sec) => sec.storage_id === firstSt.id) : [];
-                      setBulkMoveSectionId(nextSecs[0]?.id || '');
-                    }}
-                    style={{
-                      width: '100%',
-                      height: '34px',
-                      padding: '0 10px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--border-medium)',
-                      background: '#ffffff',
-                      fontSize: '12.5px',
-                      fontWeight: '600',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {validTargetSpaces.map((sp) => (
-                      <option key={sp.id} value={sp.id}>공간: {sp.name}</option>
-                    ))}
-                  </select>
-                  <select
-                    value={bulkMoveStorageId}
-                    onChange={(e) => {
-                      const nextStId = e.target.value;
-                      setBulkMoveStorageId(nextStId);
-                      const nextSecs = sections.filter((sec) => sec.storage_id === nextStId);
-                      setBulkMoveSectionId(nextSecs[0]?.id || '');
-                    }}
-                    style={{
-                      width: '100%',
-                      height: '34px',
-                      padding: '0 10px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--border-medium)',
-                      background: '#ffffff',
-                      fontSize: '12.5px',
-                      fontWeight: '600',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {storagesInSpace.map((st) => (
-                      <option key={st.id} value={st.id}>수납처: {st.name}</option>
-                    ))}
-                  </select>
-                  <select
-                    value={bulkMoveSectionId}
-                    onChange={(e) => setBulkMoveSectionId(e.target.value)}
-                    style={{
-                      width: '100%',
-                      height: '34px',
-                      padding: '0 10px',
-                      borderRadius: '8px',
-                      border: isSameAsCurrent ? '1px solid var(--border-medium)' : '1.5px solid var(--toss-blue)',
-                      background: '#ffffff',
-                      fontSize: '12.5px',
-                      fontWeight: '700',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {sectionsInStorage.map((sec) => (
-                      <option key={sec.id} value={sec.id}>
-                        세부 위치: {sec.name}{sec.id === selectedSectionId ? ' (현재 위치)' : ''}
-                      </option>
-                    ))}
-                  </select>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <EditLocationPicker
+                    spaceId={bulkMoveSpaceId}
+                    storageId={bulkMoveStorageId}
+                    sectionId={bulkMoveSectionId}
+                    onChangeSpaceId={setBulkMoveSpaceId}
+                    onChangeStorageId={setBulkMoveStorageId}
+                    onChangeSectionId={setBulkMoveSectionId}
+                    isExpanded={true}
+                    onExpandedChange={() => {}}
+                    alwaysExpanded={true}
+                  />
                   {isSameAsCurrent && (
-                    <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '1px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
                       현재 위치와 다른 위치를 선택해 주세요.
                     </div>
                   )}
