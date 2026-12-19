@@ -140,6 +140,44 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [activeGroup?.id]
   );
 
+  // [Phase 3 Step 9 보완] 삭제(휴지통 이동)된 물건의 핀 정보 제거 헬퍼
+  const unpinItems = useCallback(
+    (idsToRemove: string[]) => {
+      if (idsToRemove.length === 0) return;
+      const removeSet = new Set(idsToRemove);
+      setPinnedItemIds((prev) => {
+        const nextList = prev.filter((id) => !removeSet.has(id));
+        if (nextList.length === prev.length) return prev;
+        if (activeGroup?.id) {
+          try {
+            localStorage.setItem(`wii_pinned_items_${activeGroup.id}`, JSON.stringify(nextList));
+          } catch {
+            // ignore storage quota errors
+          }
+        }
+        return nextList;
+      });
+    },
+    [activeGroup?.id]
+  );
+
+  // [Phase 3 Step 9 보완] 다른 기기에서 삭제된 물건이 동기화되면 로컬 핀에서도 자동 정리(Prune)
+  // 복원 시 예전 핀이 의도치 않게 다시 살아나는 현상 방지
+  useEffect(() => {
+    if (loading || dbError || !activeGroup?.id) return;
+    const activeIds = new Set(items.map((it) => it.id));
+    setPinnedItemIds((prev) => {
+      const pruned = prev.filter((id) => activeIds.has(id));
+      if (pruned.length === prev.length) return prev;
+      try {
+        localStorage.setItem(`wii_pinned_items_${activeGroup.id}`, JSON.stringify(pruned));
+      } catch {
+        // ignore storage quota errors
+      }
+      return pruned;
+    });
+  }, [items, loading, dbError, activeGroup?.id]);
+
   // 워크스페이스 내 전체 등록된 유니크 태그 목록 자동 추출 (자주 쓰는 빈도순 우선 정렬)
   const allTags = React.useMemo(() => {
     const counts = new Map<string, number>();
@@ -534,6 +572,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await dbService.items.softDelete(itemId);
       trashedCount += 1;
     }
+    unpinItems(itemIds);
     await refreshData(true);
     return trashedCount;
   };
@@ -632,6 +671,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await dbService.items.softDelete(it.id);
         trashedCount += 1;
       }
+      unpinItems(affectedItems.map((it) => it.id));
       if (safeSectionId) {
         for (const trashed of affectedTrashedItems) {
           await dbService.items.update(trashed.id, { section_id: safeSectionId });
@@ -726,6 +766,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!targetItem || !withUndo) {
       const res = await dbService.items.softDelete(id);
       setItems(prev => prev.filter(it => it.id !== id));
+      unpinItems([id]);
       if (targetItem && res.softDeleted) {
         setTrashedItems(prev => [
           { ...targetItem, deleted_at: res.deletedAt },
@@ -748,6 +789,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       },
       onCommit: async () => {
         const res = await dbService.items.softDelete(id);
+        unpinItems([id]);
         if (res.softDeleted) {
           setTrashedItems(prev => [
             { ...targetItem, deleted_at: res.deletedAt },
