@@ -18,7 +18,7 @@ const triggerHaptic = (type: 'tap' | 'tickWeak') => {
 
 /**
  * [v1.2.0 신규 사용자 활성화] 1페이지 웰컴 오버레이
- * - 공식 앱 아이콘, 핵심 기능 4가지(AI 1컷 다중·검색·소비기한·가족공유), 개발자 진심 메시지 포함
+ * - 공식 앱 아이콘, 개발자 진심 메시지(상단 배치), 핵심 기능 4가지, 1컷 다중 등록 직행 CTA
  */
 export const WelcomeModal: React.FC<WelcomeModalProps> = ({
   isOpen,
@@ -39,6 +39,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
         justifyContent: 'space-between',
         padding: 'max(22px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom))',
         overflowY: 'auto',
+        wordBreak: 'keep-all',
       }}
     >
       {/* 상단 브랜드 & 핵심 헤드라인 */}
@@ -76,11 +77,31 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
           <span style={{ color: 'var(--toss-blue)' }}>AI가 알아서 정리</span>해 드려요
         </h1>
 
-        <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.48, margin: '0 0 16px' }}>
+        <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 12px' }}>
           "어디 뒀더라?" 헤매는 시간을 5초로 줄여주는 우리 집 AI 물건 보관함이에요.
         </p>
 
-        {/* 핵심 가치 4가지 카드 */}
+        {/* 개발자 진정성 메시지 (기능 카드 상단 배치) */}
+        <div
+          style={{
+            marginBottom: '14px',
+            padding: '11px 13px',
+            borderRadius: '13px',
+            background: '#f4f8ff',
+            border: '1px solid rgba(49, 130, 246, 0.16)',
+            fontSize: '12px',
+            color: 'var(--text-secondary)',
+            lineHeight: 1.5,
+          }}
+        >
+          <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>
+            💬 실생활에서 꼭 필요해서 직접 만들기 시작했어요.
+          </span>
+          <br />
+          직접 쓰면서 느낀 불편함을 하나씩 다듬고 있으며, 앞으로도 더 편하고 유용한 기능을 계속 추가해 나갈 예정이에요!
+        </div>
+
+        {/* 핵심 가치 4가지 카드 (통일된 테두리 & keep-all 줄바꿈) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div
             style={{
@@ -90,7 +111,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               padding: '11px 13px',
               borderRadius: '14px',
               background: '#ffffff',
-              border: '1px solid rgba(49, 130, 246, 0.18)',
+              border: '1px solid rgba(49, 130, 246, 0.24)',
               boxShadow: '0 3px 10px rgba(49, 130, 246, 0.05)',
             }}
           >
@@ -101,7 +122,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 서랍 1컷 AI 다중 등록
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.38 }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.4 }}>
                 사진 1장으로 여러 물건과 개별 사진·태그를 한 번에 등록해요
               </div>
             </div>
@@ -115,7 +136,8 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               padding: '11px 13px',
               borderRadius: '14px',
               background: '#ffffff',
-              border: '1px solid var(--border-light)',
+              border: '1px solid #e6edf5',
+              boxShadow: '0 2px 6px rgba(15, 23, 42, 0.02)',
             }}
           >
             <div style={{ width: '36px', height: '36px', borderRadius: '11px', background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -125,7 +147,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 정확한 이름 몰라도 바로 검색
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.38 }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.4 }}>
                 AI 동의어·상황 태그로 생각나는 말만 쳐도 바로 찾아요
               </div>
             </div>
@@ -139,7 +161,8 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               padding: '11px 13px',
               borderRadius: '14px',
               background: '#ffffff',
-              border: '1px solid var(--border-light)',
+              border: '1px solid #e6edf5',
+              boxShadow: '0 2px 6px rgba(15, 23, 42, 0.02)',
             }}
           >
             <div style={{ width: '36px', height: '36px', borderRadius: '11px', background: '#fef2f2', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -149,7 +172,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 소비기한 D-Day 임박 관리
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.38 }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.4 }}>
                 상비약·식품·소모품의 기한을 홈에서 놓치지 않고 미리 챙겨요
               </div>
             </div>
@@ -163,7 +186,8 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               padding: '11px 13px',
               borderRadius: '14px',
               background: '#ffffff',
-              border: '1px solid var(--border-light)',
+              border: '1px solid #e6edf5',
+              boxShadow: '0 2px 6px rgba(15, 23, 42, 0.02)',
             }}
           >
             <div style={{ width: '36px', height: '36px', borderRadius: '11px', background: '#fff7ed', color: '#ea580c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -173,31 +197,11 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
               <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 가족 실시간 공유 &amp; 꺼냄 표시
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.38 }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.4 }}>
                 온 가족이 함께 쓰고, 누가 꺼내 갔는지도 홈에서 바로 확인해요
               </div>
             </div>
           </div>
-        </div>
-
-        {/* 개발자 진정성 메시지 */}
-        <div
-          style={{
-            marginTop: '12px',
-            padding: '11px 13px',
-            borderRadius: '13px',
-            background: '#f8fafc',
-            border: '1px solid var(--border-light)',
-            fontSize: '12px',
-            color: 'var(--text-secondary)',
-            lineHeight: 1.5,
-          }}
-        >
-          <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>
-            💬 실생활에서 꼭 필요해서 직접 만들기 시작했어요.
-          </span>
-          <br />
-          직접 쓰면서 느낀 불편함을 하나씩 다듬고 있으며, 앞으로도 더 편하고 유용한 기능을 계속 추가해 나갈 예정이에요!
         </div>
       </div>
 
