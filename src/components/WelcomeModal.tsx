@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Camera, Search, Users, ArrowRight } from 'lucide-react';
+import { Sparkles, Camera, Search, Users, CalendarClock, ArrowRight } from 'lucide-react';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
 
 interface WelcomeModalProps {
@@ -18,7 +18,7 @@ const triggerHaptic = (type: 'tap' | 'tickWeak') => {
 
 /**
  * [v1.2.0 신규 사용자 활성화] 1페이지 웰컴 오버레이
- * - 최초 방문 시 30초 안에 앱의 핵심 가치를 전달하고 '1컷 다중 등록'으로 직행 유도
+ * - 공식 앱 아이콘, 핵심 기능 4가지(AI 1컷 다중·검색·소비기한·가족공유), 개발자 진심 메시지 포함
  */
 export const WelcomeModal: React.FC<WelcomeModalProps> = ({
   isOpen,
@@ -33,32 +33,29 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
         position: 'fixed',
         inset: 0,
         zIndex: 11000,
-        background: 'linear-gradient(180deg, #f3f8ff 0%, #ffffff 38%, #ffffff 100%)',
+        background: 'linear-gradient(180deg, #f3f8ff 0%, #ffffff 34%, #ffffff 100%)',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        padding: 'max(28px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom))',
+        padding: 'max(22px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom))',
         overflowY: 'auto',
       }}
     >
       {/* 상단 브랜드 & 핵심 헤드라인 */}
-      <div style={{ maxWidth: '420px', width: '100%', margin: '0 auto', paddingTop: '10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '18px' }}>
-          <div
+      <div style={{ maxWidth: '420px', width: '100%', margin: '0 auto', paddingTop: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
+          <img
+            src="/app-icon.png"
+            alt="아 찾았다 · 내 물건 찾기"
             style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '10px',
-              background: 'var(--toss-blue)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '17px',
-              boxShadow: '0 3px 8px rgba(49, 130, 246, 0.25)',
+              width: '30px',
+              height: '30px',
+              borderRadius: '8px',
+              objectFit: 'contain',
+              flexShrink: 0,
+              boxShadow: '0 2px 6px rgba(15, 23, 42, 0.08)',
             }}
-          >
-            🏠
-          </div>
+          />
           <span style={{ fontSize: '15px', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>
             아 찾았다 · 내 물건 찾기
           </span>
@@ -66,12 +63,12 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
 
         <h1
           style={{
-            fontSize: '25px',
+            fontSize: '23px',
             fontWeight: '800',
             color: 'var(--text-primary)',
             lineHeight: 1.32,
             letterSpacing: '-0.6px',
-            margin: '0 0 10px',
+            margin: '0 0 8px',
           }}
         >
           서랍 사진 1장만 찍으세요.
@@ -79,35 +76,33 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
           <span style={{ color: 'var(--toss-blue)' }}>AI가 알아서 정리</span>해 드려요
         </h1>
 
-        <p style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 22px' }}>
-          "어디 뒀더라?" 헤매는 시간을 5초로 줄여주는
-          <br />
-          우리 집 초간단 AI 물건 보관함이에요.
+        <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.48, margin: '0 0 16px' }}>
+          "어디 뒀더라?" 헤매는 시간을 5초로 줄여주는 우리 집 AI 물건 보관함이에요.
         </p>
 
-        {/* 핵심 가치 3줄 카드 */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        {/* 핵심 가치 4가지 카드 */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '12px',
-              padding: '13px 14px',
-              borderRadius: '16px',
+              gap: '11px',
+              padding: '11px 13px',
+              borderRadius: '14px',
               background: '#ffffff',
-              border: '1px solid rgba(49, 130, 246, 0.16)',
-              boxShadow: '0 4px 12px rgba(49, 130, 246, 0.05)',
+              border: '1px solid rgba(49, 130, 246, 0.18)',
+              boxShadow: '0 3px 10px rgba(49, 130, 246, 0.05)',
             }}
           >
-            <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: 'var(--toss-blue-light)', color: 'var(--toss-blue)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Camera size={20} />
+            <div style={{ width: '36px', height: '36px', borderRadius: '11px', background: 'var(--toss-blue-light)', color: 'var(--toss-blue)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Camera size={18} />
             </div>
             <div>
-              <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+              <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 서랍 1컷 AI 다중 등록
               </div>
-              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
-                서랍·선반 사진 1장으로 여러 물건과 사진·태그를 한 번에 등록해요
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.38 }}>
+                사진 1장으로 여러 물건과 개별 사진·태그를 한 번에 등록해요
               </div>
             </div>
           </div>
@@ -116,23 +111,22 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '12px',
-              padding: '13px 14px',
-              borderRadius: '16px',
+              gap: '11px',
+              padding: '11px 13px',
+              borderRadius: '14px',
               background: '#ffffff',
               border: '1px solid var(--border-light)',
-              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)',
             }}
           >
-            <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Search size={20} />
+            <div style={{ width: '36px', height: '36px', borderRadius: '11px', background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Search size={18} />
             </div>
             <div>
-              <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+              <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 정확한 이름 몰라도 바로 검색
               </div>
-              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
-                AI가 붙여준 동의어·상황 태그로 생각나는 말만 쳐도 바로 찾아요
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.38 }}>
+                AI 동의어·상황 태그로 생각나는 말만 쳐도 바로 찾아요
               </div>
             </div>
           </div>
@@ -141,31 +135,74 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '12px',
-              padding: '13px 14px',
-              borderRadius: '16px',
+              gap: '11px',
+              padding: '11px 13px',
+              borderRadius: '14px',
               background: '#ffffff',
               border: '1px solid var(--border-light)',
-              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)',
             }}
           >
-            <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#fff7ed', color: '#ea580c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Users size={20} />
+            <div style={{ width: '36px', height: '36px', borderRadius: '11px', background: '#fef2f2', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <CalendarClock size={18} />
             </div>
             <div>
-              <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+              <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                소비기한 D-Day 임박 관리
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.38 }}>
+                상비약·식품·소모품의 기한을 홈에서 놓치지 않고 미리 챙겨요
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '11px',
+              padding: '11px 13px',
+              borderRadius: '14px',
+              background: '#ffffff',
+              border: '1px solid var(--border-light)',
+            }}
+          >
+            <div style={{ width: '36px', height: '36px', borderRadius: '11px', background: '#fff7ed', color: '#ea580c', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Users size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 가족 실시간 공유 &amp; 꺼냄 표시
               </div>
-              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
-                초대 코드로 온 가족이 함께 쓰고, 누가 꺼내 갔는지도 한눈에 확인해요
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '1px', lineHeight: 1.38 }}>
+                온 가족이 함께 쓰고, 누가 꺼내 갔는지도 홈에서 바로 확인해요
               </div>
             </div>
           </div>
         </div>
+
+        {/* 개발자 진정성 메시지 */}
+        <div
+          style={{
+            marginTop: '12px',
+            padding: '11px 13px',
+            borderRadius: '13px',
+            background: '#f8fafc',
+            border: '1px solid var(--border-light)',
+            fontSize: '12px',
+            color: 'var(--text-secondary)',
+            lineHeight: 1.5,
+          }}
+        >
+          <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>
+            💬 실생활에서 꼭 필요해서 직접 만들기 시작했어요.
+          </span>
+          <br />
+          직접 쓰면서 느낀 불편함을 하나씩 다듬고 있으며, 앞으로도 더 편하고 유용한 기능을 계속 추가해 나갈 예정이에요!
+        </div>
       </div>
 
       {/* 하단 CTA 버튼 */}
-      <div style={{ maxWidth: '420px', width: '100%', margin: '24px auto 0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div style={{ maxWidth: '420px', width: '100%', margin: '18px auto 0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
         <button
           type="button"
           onClick={() => {
@@ -174,12 +211,12 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
           }}
           style={{
             width: '100%',
-            padding: '15px 16px',
+            padding: '14px 16px',
             borderRadius: '14px',
             border: 'none',
             background: 'var(--toss-blue)',
             color: '#ffffff',
-            fontSize: '15.5px',
+            fontSize: '15px',
             fontWeight: '700',
             cursor: 'pointer',
             display: 'flex',
@@ -189,7 +226,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
             boxShadow: '0 6px 16px rgba(49, 130, 246, 0.25)',
           }}
         >
-          <Sparkles size={17} />
+          <Sparkles size={16} />
           <span>지금 서랍 1장 찍어보기</span>
           <ArrowRight size={16} />
         </button>
@@ -202,12 +239,12 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({
           }}
           style={{
             width: '100%',
-            padding: '12px',
+            padding: '10px',
             borderRadius: '12px',
             border: 'none',
             background: 'transparent',
             color: 'var(--text-secondary)',
-            fontSize: '14px',
+            fontSize: '13.5px',
             fontWeight: '600',
             cursor: 'pointer',
           }}
