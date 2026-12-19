@@ -201,7 +201,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         return;
       }
       const curSpace = spaces.find((sp) => sp.id === targetSt.space_id);
-      setRelocateSpaceId(otherSpaces[0].id);
+      setRelocateSpaceId(targetSt.space_id);
       setRelocateStorageId('');
       setRelocateTarget({
         type: 'storage',
@@ -220,9 +220,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       }
       const curSt = storages.find((st) => st.id === targetSec.storage_id);
       const curSp = spaces.find((sp) => sp.id === curSt?.space_id);
-      const firstOtherSt = otherStorages[0];
-      setRelocateSpaceId(firstOtherSt.space_id);
-      setRelocateStorageId(firstOtherSt.id);
+      setRelocateSpaceId(curSt?.space_id || '');
+      setRelocateStorageId(targetSec.storage_id);
       setRelocateTarget({
         type: 'section',
         id,
@@ -5950,19 +5949,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           const childSecIds = isStorageMove ? childSecs.map((se) => se.id) : [relocateTarget.id];
           const childItemCount = items.filter((it) => childSecIds.includes(it.section_id)).length;
 
-          const candidateSpaces = isStorageMove
-            ? spaces.filter((sp) => sp.id !== relocateTarget.currentParentId)
-            : spaces.filter((sp) =>
-                storages.some((st) => st.space_id === sp.id && st.id !== relocateTarget.currentParentId)
-              );
-
-          const candidateStoragesInSpace = !isStorageMove
-            ? storages.filter(
-                (st) => st.space_id === relocateSpaceId && st.id !== relocateTarget.currentParentId
-              )
-            : [];
-
-          const canSubmit = isStorageMove ? Boolean(relocateSpaceId) : Boolean(relocateStorageId);
+          const isSameAsCurrent = isStorageMove
+            ? relocateSpaceId === relocateTarget.currentParentId
+            : relocateStorageId === relocateTarget.currentParentId;
+          const canSubmit = isStorageMove
+            ? Boolean(relocateSpaceId) && !isSameAsCurrent
+            : Boolean(relocateStorageId) && !isSameAsCurrent;
 
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '8px' }}>
@@ -5983,95 +5975,23 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
               </div>
 
-              {/* 목표 위치 선택 (EditLocationPicker와 동일한 토스 칩 UI) */}
-              <div style={{
-                padding: '12px',
-                borderRadius: '14px',
-                background: '#f8fafc',
-                border: '1px solid var(--border-light)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px',
-              }}>
-                <div>
-                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                    1단계 · 이동할 공간
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {candidateSpaces.map((sp) => {
-                      const active = relocateSpaceId === sp.id;
-                      return (
-                        <button
-                          key={sp.id}
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tickWeak');
-                            setRelocateSpaceId(sp.id);
-                            if (!isStorageMove) {
-                              const nextSts = storages.filter(
-                                (st) => st.space_id === sp.id && st.id !== relocateTarget.currentParentId
-                              );
-                              setRelocateStorageId(nextSts[0]?.id || '');
-                            }
-                          }}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '6px 11px',
-                            borderRadius: '999px',
-                            border: active ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
-                            background: active ? 'var(--toss-blue-light)' : '#ffffff',
-                            color: active ? 'var(--toss-blue)' : 'var(--text-primary)',
-                            fontSize: '12.5px',
-                            fontWeight: active ? '700' : '600',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <EmojiIcon icon={sp.icon} size={14} />
-                          <span>{sp.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {!isStorageMove && (
-                  <div>
-                    <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                      2단계 · 이동할 수납처
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      {candidateStoragesInSpace.map((st) => {
-                        const active = relocateStorageId === st.id;
-                        return (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic('tickWeak');
-                              setRelocateStorageId(st.id);
-                            }}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              padding: '6px 11px',
-                              borderRadius: '999px',
-                              border: active ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
-                              background: active ? 'var(--toss-blue-light)' : '#ffffff',
-                              color: active ? 'var(--toss-blue)' : 'var(--text-primary)',
-                              fontSize: '12.5px',
-                              fontWeight: active ? '700' : '600',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <EmojiIcon icon={st.icon} size={14} />
-                            <span>{st.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+              {/* 목표 위치 선택 (등록·수정·이동 전 화면과 100% 동일한 EditLocationPicker) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <EditLocationPicker
+                  spaceId={relocateSpaceId}
+                  storageId={relocateStorageId}
+                  sectionId=""
+                  onChangeSpaceId={setRelocateSpaceId}
+                  onChangeStorageId={setRelocateStorageId}
+                  onChangeSectionId={() => {}}
+                  isExpanded={true}
+                  onExpandedChange={() => {}}
+                  alwaysExpanded={true}
+                  maxLevel={isStorageMove ? 'space' : 'storage'}
+                />
+                {isSameAsCurrent && (
+                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', textAlign: 'center' }}>
+                    현재와 다른 {isStorageMove ? '공간' : '수납처'}을(를) 선택해 주세요.
                   </div>
                 )}
               </div>

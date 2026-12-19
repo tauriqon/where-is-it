@@ -58,6 +58,7 @@ interface EditLocationPickerProps {
   onExpandedChange: (expanded: boolean) => void;
   initialAddingType?: 'space' | 'storage' | 'section' | null;
   alwaysExpanded?: boolean;
+  maxLevel?: 'space' | 'storage' | 'section';
 }
 
 export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
@@ -71,6 +72,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
   onExpandedChange,
   initialAddingType = null,
   alwaysExpanded = false,
+  maxLevel = 'section',
 }) => {
   const { spaces, storages, sections, createSpace, createStorage, createSection, uploadImage } = useData();
 
@@ -578,6 +580,7 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
         </div>
 
         {/* 2단계: 수납처 */}
+        {maxLevel !== 'space' && (
         <div>
           <label className="form-label" style={{ fontSize: '13.5px', marginBottom: '6px' }}>2단계: 수납처 *</label>
           <div style={{ position: 'relative' }}>
@@ -760,8 +763,10 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* 3단계: 세부위치 */}
+        {maxLevel === 'section' && (
         <div>
           <label className="form-label" style={{ fontSize: '13.5px', marginBottom: '6px' }}>3단계: 세부 위치 *</label>
           <div style={{ position: 'relative' }}>
@@ -935,9 +940,10 @@ export const EditLocationPicker: React.FC<EditLocationPickerProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* 미완료 안내 */}
-        {(!spaceId || !storageId || !sectionId) && (
+        {((!spaceId) || (maxLevel !== 'space' && !storageId) || (maxLevel === 'section' && !sectionId)) && (
           <div style={{ padding: '9px 12px', background: '#fff9db', border: '1px solid #ffe066', borderRadius: '8px', fontSize: '12.5px', color: '#d9480f', display: 'flex', alignItems: 'center', gap: '7px', lineHeight: '1.4' }}>
             <AlertCircle size={15} style={{ flexShrink: 0 }} />
             <span>
