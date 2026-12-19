@@ -5546,21 +5546,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </div>
                 </div>
 
-                {/* 2. 옮길 목표 위치 선택 (3단계) */}
+                {/* 2. 옮길 목표 위치 선택 (3단계 · 컴팩트) */}
                 <div style={{
-                  padding: '12px',
-                  borderRadius: '14px',
+                  padding: '10px 11px',
+                  borderRadius: '12px',
                   background: '#f8fafc',
                   border: '1px solid var(--border-light)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '8px',
+                  gap: '6px',
                 }}>
-                  <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)' }}>
                     📍 옮길 위치 선택
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '6px' }}>
                     {/* 공간 선택 */}
                     <select
                       value={moveTargetSpaceId}
@@ -5577,11 +5577,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       }}
                       style={{
                         width: '100%',
-                        padding: '10px 12px',
-                        borderRadius: '10px',
+                        height: '34px',
+                        padding: '0 10px',
+                        borderRadius: '8px',
                         border: '1px solid var(--border-medium)',
                         background: '#ffffff',
-                        fontSize: '13.5px',
+                        fontSize: '12.5px',
                         fontWeight: '600',
                         color: 'var(--text-primary)',
                       }}
@@ -5604,11 +5605,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       }}
                       style={{
                         width: '100%',
-                        padding: '10px 12px',
-                        borderRadius: '10px',
+                        height: '34px',
+                        padding: '0 10px',
+                        borderRadius: '8px',
                         border: '1px solid var(--border-medium)',
                         background: '#ffffff',
-                        fontSize: '13.5px',
+                        fontSize: '12.5px',
                         fontWeight: '600',
                         color: 'var(--text-primary)',
                       }}
@@ -5626,11 +5628,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       onChange={(e) => setMoveTargetSectionId(e.target.value)}
                       style={{
                         width: '100%',
-                        padding: '10px 12px',
-                        borderRadius: '10px',
+                        height: '34px',
+                        padding: '0 10px',
+                        borderRadius: '8px',
                         border: '1.5px solid var(--toss-blue)',
                         background: '#ffffff',
-                        fontSize: '13.5px',
+                        fontSize: '12.5px',
                         fontWeight: '700',
                         color: 'var(--text-primary)',
                       }}
@@ -6071,17 +6074,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
               </div>
 
-              {/* 목표 위치 선택 */}
+              {/* 목표 위치 선택 (컴팩트) */}
               <div style={{
-                padding: '12px',
-                borderRadius: '14px',
+                padding: '10px 11px',
+                borderRadius: '12px',
                 background: '#f8fafc',
                 border: '1px solid var(--border-light)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '8px',
+                gap: '6px',
               }}>
-                <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)' }}>
                   {isStorageMove ? '📍 이동할 공간 선택' : '📍 이동할 공간 · 수납처 선택'}
                 </div>
 
@@ -6099,11 +6102,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   }}
                   style={{
                     width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: '10px',
+                    height: '34px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
                     border: isStorageMove ? '1.5px solid var(--toss-blue)' : '1px solid var(--border-medium)',
                     background: '#ffffff',
-                    fontSize: '13.5px',
+                    fontSize: '12.5px',
                     fontWeight: isStorageMove ? '700' : '600',
                     color: 'var(--text-primary)',
                   }}
@@ -6121,11 +6125,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     onChange={(e) => setRelocateStorageId(e.target.value)}
                     style={{
                       width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: '10px',
+                      height: '34px',
+                      padding: '0 10px',
+                      borderRadius: '8px',
                       border: '1.5px solid var(--toss-blue)',
                       background: '#ffffff',
-                      fontSize: '13.5px',
+                      fontSize: '12.5px',
                       fontWeight: '700',
                       color: 'var(--text-primary)',
                     }}

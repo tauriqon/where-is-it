@@ -34,32 +34,34 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
   const [targetSectionId, setTargetSectionId] = useState('');
   const [isMoving, setIsMoving] = useState(false);
 
-  const validTargetSections = item
-    ? sections.filter((sec) => sec.id !== item.section_id)
-    : [];
-  const validStorageIds = new Set(validTargetSections.map((sec) => sec.storage_id));
+  // 세부위치가 1개 이상 있는 수납처/공간만 후보로 표시 (현재 위치 포함)
+  const validStorageIds = new Set(sections.map((sec) => sec.storage_id));
   const validTargetStorages = storages.filter((st) => validStorageIds.has(st.id));
   const validSpaceIds = new Set(validTargetStorages.map((st) => st.space_id));
   const validTargetSpaces = spaces.filter((sp) => validSpaceIds.has(sp.id));
+  const hasOtherSection = item ? sections.some((sec) => sec.id !== item.section_id) : false;
 
   useEffect(() => {
     if (!item) return;
-    const candidates = sections.filter((sec) => sec.id !== item.section_id);
-    if (candidates.length === 0) {
-      setTargetSpaceId('');
-      setTargetStorageId('');
-      setTargetSectionId('');
-      return;
+    // 기본값: 물건의 현재 위치(공간 > 수납처 > 세부위치)로 세팅
+    const curSec = sections.find((sec) => sec.id === item.section_id);
+    const curSt = curSec ? storages.find((st) => st.id === curSec.storage_id) : undefined;
+    if (curSec && curSt) {
+      setTargetSpaceId(curSt.space_id);
+      setTargetStorageId(curSt.id);
+      setTargetSectionId(curSec.id);
+    } else if (sections.length > 0) {
+      const firstSec = sections[0];
+      const firstSt = storages.find((st) => st.id === firstSec.storage_id);
+      setTargetSpaceId(firstSt?.space_id || '');
+      setTargetStorageId(firstSt?.id || '');
+      setTargetSectionId(firstSec.id);
     }
-    const firstSec = candidates[0];
-    const firstSt = storages.find((st) => st.id === firstSec.storage_id);
-    setTargetSpaceId(firstSt?.space_id || '');
-    setTargetStorageId(firstSt?.id || '');
-    setTargetSectionId(firstSec.id);
   }, [item?.id, item?.section_id]);
 
   const storagesInSpace = validTargetStorages.filter((st) => st.space_id === targetSpaceId);
-  const sectionsInStorage = validTargetSections.filter((sec) => sec.storage_id === targetStorageId);
+  const sectionsInStorage = sections.filter((sec) => sec.storage_id === targetStorageId);
+  const isSameAsCurrent = Boolean(item && targetSectionId === item.section_id);
 
   const currentPath = (() => {
     if (!item) return '';
@@ -70,7 +72,7 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
   })();
 
   const handleConfirmMove = async () => {
-    if (!item || !targetSectionId || isMoving) return;
+    if (!item || !targetSectionId || isSameAsCurrent || isMoving) return;
     triggerHaptic('tap');
     setIsMoving(true);
     try {
@@ -100,11 +102,11 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
       title="물건 위치 이동"
     >
       {item && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '8px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingBottom: '8px' }}>
           {/* 현재 물건 및 위치 요약 */}
           <div style={{
-            padding: '12px 14px',
-            borderRadius: '14px',
+            padding: '10px 12px',
+            borderRadius: '12px',
             background: '#f8fafc',
             border: '1px solid var(--border-light)',
             display: 'flex',
@@ -115,30 +117,30 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
               <img
                 src={item.image_url}
                 alt={item.name}
-                style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0, background: '#fff' }}
+                style={{ width: '36px', height: '36px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0, background: '#fff' }}
               />
             ) : (
-              <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>
+              <div style={{ width: '36px', height: '36px', borderRadius: '8px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0 }}>
                 📦
               </div>
             )}
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: '15px', fontWeight: '700', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {item.name}
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '2px' }}>
+              <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '2px' }}>
                 현재 위치: {currentPath || '알 수 없음'}
               </div>
             </div>
           </div>
 
-          {validTargetSections.length === 0 ? (
+          {!hasOtherSection ? (
             <div style={{
-              padding: '20px 14px',
-              borderRadius: '14px',
+              padding: '16px 12px',
+              borderRadius: '12px',
               background: '#f8fafc',
               textAlign: 'center',
-              fontSize: '13.5px',
+              fontSize: '13px',
               color: 'var(--text-secondary)',
               lineHeight: 1.5,
             }}>
@@ -148,15 +150,15 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
             </div>
           ) : (
             <div style={{
-              padding: '12px',
-              borderRadius: '14px',
+              padding: '10px 11px',
+              borderRadius: '12px',
               background: '#f8fafc',
               border: '1px solid var(--border-light)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '8px',
+              gap: '6px',
             }}>
-              <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)' }}>
+              <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)' }}>
                 📍 옮길 위치 선택
               </div>
 
@@ -168,16 +170,17 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
                   const nextSts = validTargetStorages.filter((st) => st.space_id === nextSpaceId);
                   const firstSt = nextSts[0];
                   setTargetStorageId(firstSt?.id || '');
-                  const nextSecs = firstSt ? validTargetSections.filter((sec) => sec.storage_id === firstSt.id) : [];
+                  const nextSecs = firstSt ? sections.filter((sec) => sec.storage_id === firstSt.id) : [];
                   setTargetSectionId(nextSecs[0]?.id || '');
                 }}
                 style={{
                   width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
+                  height: '34px',
+                  padding: '0 10px',
+                  borderRadius: '8px',
                   border: '1px solid var(--border-medium)',
                   background: '#ffffff',
-                  fontSize: '13.5px',
+                  fontSize: '12.5px',
                   fontWeight: '600',
                   color: 'var(--text-primary)',
                 }}
@@ -192,16 +195,17 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
                 onChange={(e) => {
                   const nextStId = e.target.value;
                   setTargetStorageId(nextStId);
-                  const nextSecs = validTargetSections.filter((sec) => sec.storage_id === nextStId);
+                  const nextSecs = sections.filter((sec) => sec.storage_id === nextStId);
                   setTargetSectionId(nextSecs[0]?.id || '');
                 }}
                 style={{
                   width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
+                  height: '34px',
+                  padding: '0 10px',
+                  borderRadius: '8px',
                   border: '1px solid var(--border-medium)',
                   background: '#ffffff',
-                  fontSize: '13.5px',
+                  fontSize: '12.5px',
                   fontWeight: '600',
                   color: 'var(--text-primary)',
                 }}
@@ -216,19 +220,28 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
                 onChange={(e) => setTargetSectionId(e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  border: '1.5px solid var(--toss-blue)',
+                  height: '34px',
+                  padding: '0 10px',
+                  borderRadius: '8px',
+                  border: isSameAsCurrent ? '1px solid var(--border-medium)' : '1.5px solid var(--toss-blue)',
                   background: '#ffffff',
-                  fontSize: '13.5px',
+                  fontSize: '12.5px',
                   fontWeight: '700',
                   color: 'var(--text-primary)',
                 }}
               >
                 {sectionsInStorage.map((sec) => (
-                  <option key={sec.id} value={sec.id}>세부 위치: {sec.name}</option>
+                  <option key={sec.id} value={sec.id}>
+                    세부 위치: {sec.name}{sec.id === item.section_id ? ' (현재 위치)' : ''}
+                  </option>
                 ))}
               </select>
+
+              {isSameAsCurrent && (
+                <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '1px' }}>
+                  현재 위치와 다른 위치를 선택해 주세요.
+                </div>
+              )}
             </div>
           )}
 
@@ -240,7 +253,7 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
               onClick={onClose}
               style={{
                 flex: 1,
-                padding: '13px',
+                padding: '12px',
                 borderRadius: '12px',
                 border: 'none',
                 background: '#f1f5f9',
@@ -254,19 +267,19 @@ export const QuickMoveItemSheet: React.FC<QuickMoveItemSheetProps> = ({
             </button>
             <button
               type="button"
-              disabled={isMoving || !targetSectionId || validTargetSections.length === 0}
+              disabled={isMoving || !targetSectionId || isSameAsCurrent || !hasOtherSection}
               onClick={handleConfirmMove}
               style={{
                 flex: 1.6,
-                padding: '13px',
+                padding: '12px',
                 borderRadius: '12px',
                 border: 'none',
                 background: 'var(--toss-blue)',
                 color: '#ffffff',
                 fontSize: '14px',
                 fontWeight: '700',
-                cursor: isMoving || !targetSectionId || validTargetSections.length === 0 ? 'not-allowed' : 'pointer',
-                opacity: isMoving || !targetSectionId || validTargetSections.length === 0 ? 0.5 : 1,
+                cursor: isMoving || !targetSectionId || isSameAsCurrent || !hasOtherSection ? 'not-allowed' : 'pointer',
+                opacity: isMoving || !targetSectionId || isSameAsCurrent || !hasOtherSection ? 0.5 : 1,
               }}
             >
               {isMoving ? '이동 중...' : '여기로 이동'}
