@@ -9,7 +9,7 @@ import {
   Settings, MapPin, ChevronRight, ChevronDown, ArrowLeft, Plus, Trash2, Edit2, 
   Link2, CheckCircle2, AlertCircle, Loader2, Camera, X, RotateCcw,
   Cloud, Bell, AlertTriangle, UserX, User, Star,
-  KeyRound, Copy, Check, ShieldCheck, Sparkles, ArrowRightLeft, MoreHorizontal, BookOpen
+  KeyRound, Copy, Check, ShieldCheck, Sparkles, ArrowRightLeft, MoreHorizontal, BookOpen, Download
 } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
@@ -22,6 +22,7 @@ import { generateHapticFeedback, share } from '@apps-in-toss/web-framework';
 import { triggerRewardedAd } from '../services/ads';
 import { requestInAppReview, trackEvent } from '../services/analytics';
 import { showToast, showCustomAlert, showCustomConfirm } from '../utils/toast';
+import { buildBackupCsv, buildBackupJson, exportBackupFile, copyBackupText } from '../utils/backupExport';
 const triggerHaptic = (
   type:
     | 'tickWeak'
@@ -121,6 +122,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [isGuideSheetOpen, setIsGuideSheetOpen] = useState(false);
   const [openGuideIdx, setOpenGuideIdx] = useState<number | null>(0);
 
+  // [Phase 3 Step 10] 내 데이터 CSV/JSON 백업 내보내기 바텀시트 상태
+  const [isBackupSheetOpen, setIsBackupSheetOpen] = useState(false);
+  const [isExportingBackup, setIsExportingBackup] = useState(false);
+
   useEffect(() => {
     if (!registerBackHandler || !isGuideSheetOpen) return;
     const unregister = registerBackHandler(() => {
@@ -129,6 +134,70 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     });
     return unregister;
   }, [registerBackHandler, isGuideSheetOpen]);
+
+  useEffect(() => {
+    if (!registerBackHandler || !isBackupSheetOpen) return;
+    const unregister = registerBackHandler(() => {
+      if (!isExportingBackup) setIsBackupSheetOpen(false);
+      return true;
+    });
+    return unregister;
+  }, [registerBackHandler, isBackupSheetOpen, isExportingBackup]);
+
+  const getBackupDataset = () => ({
+    groupName: activeGroup?.owner_name ? `${activeGroup.owner_name}님의 보관소` : '내 보관소',
+    spaces,
+    storages,
+    sections,
+    items,
+    trashedItems,
+  });
+
+  const handleExportBackup = async (format: 'csv' | 'json') => {
+    if (isExportingBackup) return;
+    triggerHaptic('tap');
+    setIsExportingBackup(true);
+    try {
+      const dataset = getBackupDataset();
+      const { filename, content } = format === 'csv'
+        ? buildBackupCsv(dataset)
+        : buildBackupJson(dataset);
+      const mimeType = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8';
+      const result = await exportBackupFile(filename, content, mimeType);
+      triggerHaptic('success');
+      if (result === 'shared') {
+        showToast(`✅ ${format.toUpperCase()} 백업 파일을 공유했어요.`, 2600, 'success');
+      } else if (result === 'downloaded') {
+        showToast(`✅ ${filename} 파일이 저장되었어요.`, 2600, 'success');
+      } else {
+        showToast(`📋 ${format.toUpperCase()} 백업 데이터를 클립보드에 복사했어요.`, 2600, 'success');
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        triggerHaptic('warning');
+        showToast('파일 내보내기에 실패했어요. 옆의 [복사] 버튼을 이용해 주세요.', 3000, 'warning');
+      }
+    } finally {
+      setIsExportingBackup(false);
+    }
+  };
+
+  const handleCopyBackup = async (format: 'csv' | 'json') => {
+    if (isExportingBackup) return;
+    triggerHaptic('tap');
+    try {
+      const dataset = getBackupDataset();
+      const { content } = format === 'csv'
+        ? buildBackupCsv(dataset)
+        : buildBackupJson(dataset);
+      await copyBackupText(content);
+      triggerHaptic('success');
+      showToast(`📋 ${format.toUpperCase()} 백업 데이터를 클립보드에 복사했어요!`, 2500, 'success');
+    } catch {
+      triggerHaptic('warning');
+      showToast('클립보드 복사에 실패했어요.', 2500, 'warning');
+    }
+  };
 
   // [Phase 3 Step 2] 휴지통 복원/영구삭제 진행 상태
   const [trashActionId, setTrashActionId] = useState<string | null>(null);
@@ -1476,6 +1545,38 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 )}
                 <ChevronRight size={16} color="var(--text-tertiary)" />
               </div>
+            </div>
+
+            {/* 1-1-2. 내 데이터 백업 내보내기 (CSV / JSON) */}
+            <div 
+              onClick={() => {
+                triggerHaptic('tap');
+                setIsBackupSheetOpen(true);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '14px 18px',
+                cursor: 'pointer',
+                borderBottom: '1px solid var(--border-light)',
+                transition: 'background var(--transition-fast)'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = 'var(--bg-subtle)'}
+              onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: '#f0fdf4', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Download size={19} />
+                </div>
+                <div>
+                  <span style={{ fontSize: '16px', fontWeight: '700', color: 'var(--text-primary)', display: 'block' }}>데이터 백업 내보내기</span>
+                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px', display: 'block' }}>
+                    내 물건 목록을 엑셀(CSV)·원본(JSON)으로 저장
+                  </span>
+                </div>
+              </div>
+              <ChevronRight size={16} color="var(--text-tertiary)" />
             </div>
 
             {/* 1-2. 내 프로필 / 호칭 관리 */}
@@ -5838,6 +5939,157 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           );
         })()}
       </BottomSheet>
+      {/* [Phase 3 Step 10] 내 데이터 백업 내보내기(CSV/JSON) 바텀시트 */}
+      <BottomSheet
+        isOpen={isBackupSheetOpen}
+        onClose={() => {
+          if (!isExportingBackup) setIsBackupSheetOpen(false);
+        }}
+        title="데이터 백업 내보내기"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingBottom: '8px' }}>
+          {/* 현재 백업 대상 요약 */}
+          <div style={{
+            padding: '12px 14px',
+            borderRadius: '14px',
+            background: '#f8fafc',
+            border: '1px solid var(--border-light)',
+          }}>
+            <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '6px' }}>
+              {activeGroup?.owner_name ? `${activeGroup.owner_name}님의 보관소` : '내 보관소'}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              <span style={{ fontSize: '12px', fontWeight: '700', color: '#475569', background: '#e2e8f0', padding: '2px 8px', borderRadius: '6px' }}>
+                공간 {spaces.length}곳
+              </span>
+              <span style={{ fontSize: '12px', fontWeight: '700', color: '#475569', background: '#e2e8f0', padding: '2px 8px', borderRadius: '6px' }}>
+                수납처 {storages.length}개
+              </span>
+              <span style={{ fontSize: '12px', fontWeight: '700', color: '#475569', background: '#e2e8f0', padding: '2px 8px', borderRadius: '6px' }}>
+                세부위치 {sections.length}개
+              </span>
+              <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--toss-blue)', background: 'var(--toss-blue-light)', padding: '2px 8px', borderRadius: '6px' }}>
+                물건 {items.length}개
+              </span>
+            </div>
+          </div>
+
+          {/* 1. 엑셀/구글시트용 CSV */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'stretch',
+            gap: '8px',
+          }}>
+            <button
+              type="button"
+              disabled={isExportingBackup}
+              onClick={() => void handleExportBackup('csv')}
+              style={{
+                flex: 1,
+                textAlign: 'left',
+                padding: '13px 14px',
+                borderRadius: '14px',
+                border: '1.5px solid var(--toss-blue)',
+                background: 'rgba(49, 130, 246, 0.05)',
+                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                opacity: isExportingBackup ? 0.6 : 1,
+              }}
+            >
+              <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                📊 엑셀 · 스프레드시트용 (CSV)
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
+                한글 깨짐 방지(UTF-8 BOM) 포함 · 엑셀에서 바로 열기
+              </div>
+            </button>
+            <button
+              type="button"
+              disabled={isExportingBackup}
+              onClick={() => void handleCopyBackup('csv')}
+              title="CSV 텍스트 복사"
+              style={{
+                padding: '0 12px',
+                borderRadius: '14px',
+                border: '1px solid var(--border-medium)',
+                background: '#ffffff',
+                color: 'var(--text-secondary)',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '3px',
+                flexShrink: 0,
+              }}
+            >
+              <Copy size={15} />
+              <span>복사</span>
+            </button>
+          </div>
+
+          {/* 2. 전체 구조 원본 JSON */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'stretch',
+            gap: '8px',
+          }}>
+            <button
+              type="button"
+              disabled={isExportingBackup}
+              onClick={() => void handleExportBackup('json')}
+              style={{
+                flex: 1,
+                textAlign: 'left',
+                padding: '13px 14px',
+                borderRadius: '14px',
+                border: '1px solid var(--border-medium)',
+                background: '#ffffff',
+                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                opacity: isExportingBackup ? 0.6 : 1,
+              }}
+            >
+              <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                🗂️ 전체 구조 원본 (JSON)
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
+                공간·수납처·세부위치·물건·휴지통 전체 원본 데이터
+              </div>
+            </button>
+            <button
+              type="button"
+              disabled={isExportingBackup}
+              onClick={() => void handleCopyBackup('json')}
+              title="JSON 텍스트 복사"
+              style={{
+                padding: '0 12px',
+                borderRadius: '14px',
+                border: '1px solid var(--border-medium)',
+                background: '#ffffff',
+                color: 'var(--text-secondary)',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '3px',
+                flexShrink: 0,
+              }}
+            >
+              <Copy size={15} />
+              <span>복사</span>
+            </button>
+          </div>
+
+          <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', lineHeight: 1.45, padding: '2px 2px 0' }}>
+            💡 기기 환경에 따라 파일 공유(카카오톡·파일 앱 저장) 또는 다운로드로 내보내지며, 우측 [복사] 버튼으로 텍스트를 바로 복사할 수도 있어요.
+          </div>
+        </div>
+      </BottomSheet>
+
       {/* [v1.2.0] 30초 핵심 사용 가이드 바텀시트 */}
       <BottomSheet
         isOpen={isGuideSheetOpen}
