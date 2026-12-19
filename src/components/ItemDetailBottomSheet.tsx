@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { ChevronRight, ChevronLeft, ChevronDown, Trash2, Tag, Calendar, Camera, X, Check, Plus, AlertCircle } from 'lucide-react';
+import { ChevronRight, ChevronLeft, ChevronDown, Trash2, Tag, Calendar, Camera, X, Check, Plus, AlertCircle, ArrowRightLeft } from 'lucide-react';
 import BottomSheet from './BottomSheet';
 import EmojiIcon from './EmojiIcon';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
@@ -13,6 +13,7 @@ import EditLocationPicker from './EditLocationPicker';
 import ExpirationDateField from './ExpirationDateField';
 import TagEditorField from './TagEditorField';
 import CheckOutStatusBar from './CheckOutStatusBar';
+import QuickMoveItemSheet from './QuickMoveItemSheet';
 import { showToast, showCustomConfirm } from '../utils/toast';
 import { ENABLE_FAMILY_SYNC } from '../version';
 
@@ -65,6 +66,7 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
   const editNameInputRef = useRef<HTMLInputElement>(null);
 
   // 수정 상태 관리
+  const [isQuickMoveOpen, setIsQuickMoveOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isPendingDelete, setIsPendingDelete] = useState(false);
   const [isEditLocationExpanded, setIsEditLocationExpanded] = useState(false);
@@ -416,7 +418,7 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
       triggerHaptic('success');
       setIsPendingDelete(false);
       onClose();
-      showToast(`"${itemName || '물건'}" 삭제가 완료되었어요`, 2000, 'success');
+      showToast(`🗑️ "${itemName || '물건'}"을(를) 30일 휴지통으로 옮겼어요.`, 2600, 'info');
     } catch (err: any) {
       setIsPendingDelete(false);
       alert('삭제 실패: ' + err.message);
@@ -568,14 +570,40 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
           ) : (
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  setIsPendingDelete(false);
+                  setIsQuickMoveOpen(true);
+                }}
+                className="btn-secondary"
+                style={{
+                  flex: 1.15,
+                  minHeight: '46px',
+                  height: 'auto',
+                  padding: '0 6px',
+                  fontSize: '14px',
+                  fontWeight: '700',
+                  background: 'var(--toss-blue-light)',
+                  color: 'var(--toss-blue)',
+                  border: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px',
+                }}
+              >
+                <ArrowRightLeft size={14} /> 이동
+              </button>
+              <button
                 onClick={() => {
                   setIsPendingDelete(false);
                   handleStartEdit();
                 }}
                 className="btn-primary"
-                style={{ flex: 2, minHeight: '46px', height: 'auto', padding: 0, fontSize: '15px', fontWeight: '700' }}
+                style={{ flex: 1.4, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '700' }}
               >
-                수정하기
+                수정
               </button>
               <button
                 onClick={() => {
@@ -583,11 +611,25 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
                   setIsPendingDelete(true);
                 }}
                 className="btn-secondary"
-                style={{ flex: 1, minHeight: '46px', height: 'auto', padding: 0, fontSize: '14.5px', fontWeight: '600', background: 'var(--accent-red-light)', color: 'var(--accent-red)', border: 'none' }}
+                style={{
+                  flex: 1,
+                  minHeight: '46px',
+                  height: 'auto',
+                  padding: '0 6px',
+                  fontSize: '14px',
+                  fontWeight: '600',
+                  background: 'var(--accent-red-light)',
+                  color: 'var(--accent-red)',
+                  border: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px',
+                }}
                 onMouseEnter={(e) => e.currentTarget.style.background = '#ffd1d1'}
                 onMouseLeave={(e) => e.currentTarget.style.background = 'var(--accent-red-light)'}
               >
-                <Trash2 size={15} /> 삭제
+                <Trash2 size={14} /> 삭제
               </button>
             </div>
           )
@@ -1091,6 +1133,10 @@ export const ItemDetailBottomSheet: React.FC<ItemDetailBottomSheetProps> = ({
           </div>
         );
       })()}
+      <QuickMoveItemSheet
+        item={isQuickMoveOpen ? currentItem || null : null}
+        onClose={() => setIsQuickMoveOpen(false)}
+      />
       <ImagePickerBottomSheet
         isOpen={imagePickerTarget !== null}
         onClose={() => setImagePickerTarget(null)}

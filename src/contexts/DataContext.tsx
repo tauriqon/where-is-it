@@ -35,6 +35,7 @@ interface DataContextType {
     targetSectionId?: string
   ) => Promise<{ movedCount: number; trashedCount: number }>;
   moveItemsToSection: (itemIds: string[], targetSectionId: string) => Promise<number>;
+  softDeleteItems: (itemIds: string[]) => Promise<number>;
   moveStorageToSpace: (storageId: string, targetSpaceId: string) => Promise<StorageUnit>;
   moveSectionToStorage: (sectionId: string, targetStorageId: string) => Promise<Section>;
   
@@ -476,6 +477,20 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return movedCount;
   };
 
+  // [Phase 3 Step 8 UX 정리] 선택한 물건들을 30일 휴지통으로 일괄 이동 (Soft Delete)
+  const softDeleteItems = async (itemIds: string[]): Promise<number> => {
+    if (!activeGroup) throw new Error('선택된 워크스페이스가 없습니다.');
+    if (itemIds.length === 0) return 0;
+
+    let trashedCount = 0;
+    for (const itemId of itemIds) {
+      await dbService.items.softDelete(itemId);
+      trashedCount += 1;
+    }
+    await refreshData(true);
+    return trashedCount;
+  };
+
   // [Phase 3 Step 8] 수납처를 다른 공간으로 통째 이동 (하위 세부위치 및 물건 그대로 유지)
   const moveStorageToSpace = async (storageId: string, targetSpaceId: string): Promise<StorageUnit> => {
     const targetStorage = storages.find(st => st.id === storageId);
@@ -679,7 +694,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 2. 5초 Undo 토스트 노출 (실행 취소 시 즉시 복구, 만료/바로 삭제 시 30일 휴지통으로 Soft Delete)
     const marker = getSubjectMarker(targetItem.name);
     showUndoToast({
-      message: `"${targetItem.name}"${marker} 휴지통으로 이동했어요.`,
+      message: `"${targetItem.name}"${marker} 30일 휴지통으로 이동했어요.`,
       duration: 5000,
       onUndo: () => {
         setItems(prev => [...prev, targetItem].sort((a, b) => a.name.localeCompare(b.name)));
@@ -756,6 +771,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteSection,
         deleteLocationWithGuard,
         moveItemsToSection,
+        softDeleteItems,
         moveStorageToSpace,
         moveSectionToStorage,
         createItem,

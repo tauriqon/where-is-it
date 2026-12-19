@@ -9,7 +9,7 @@ import {
   Settings, MapPin, ChevronRight, ChevronDown, ArrowLeft, Plus, Trash2, Edit2, 
   Link2, CheckCircle2, AlertCircle, Loader2, Camera, X, RotateCcw,
   Cloud, Bell, AlertTriangle, UserX, User, Star,
-  KeyRound, Copy, Check, ShieldCheck, Sparkles, ArrowRightLeft
+  KeyRound, Copy, Check, ShieldCheck, Sparkles, ArrowRightLeft, MoreHorizontal
 } from 'lucide-react';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
@@ -156,6 +156,23 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     });
     return unregister;
   }, [registerBackHandler, deleteGuardTarget, deleteGuardStep, isDeletingLocation]);
+
+  // [Phase 3 Step 8 UX 정리] 공간/수납처/세부위치 통합 관리(⋯) 바텀시트 상태
+  const [locationActionTarget, setLocationActionTarget] = useState<{
+    type: 'space' | 'storage' | 'section';
+    id: string;
+    name: string;
+    pathLabel: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!registerBackHandler || !locationActionTarget) return;
+    const unregister = registerBackHandler(() => {
+      setLocationActionTarget(null);
+      return true;
+    });
+    return unregister;
+  }, [registerBackHandler, locationActionTarget]);
 
   // [Phase 3 Step 8] 수납처 / 세부위치 통째 이동 바텀시트 상태 (소유자 전용)
   const [relocateTarget, setRelocateTarget] = useState<{
@@ -1182,28 +1199,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       showToast('보관위치 삭제는 보관소 소유자만 할 수 있어요.', 2500, 'info');
       return;
     }
-    const scope = getAffectedScope('space', id);
-
-    if (scope.storageCount > 0 || scope.sectionCount > 0 || scope.affectedItems.length > 0) {
-      triggerHaptic('tap');
-      setDeleteGuardStep('options');
-      setDeleteGuardTarget({
-        type: 'space',
-        id,
-        name,
-        pathLabel: name,
-      });
-      return;
-    }
-
-    if (!window.confirm(`"${name}" 공간을 삭제하시겠습니까?`)) return;
-
-    try {
-      await deleteLocationWithGuard('space', id, 'empty');
-      showToast(`✅ "${name}" 공간을 삭제했어요.`, 2200, 'success');
-    } catch (err: any) {
-      showToast('삭제 실패: ' + err.message, 3000, 'warning');
-    }
+    triggerHaptic('tap');
+    setDeleteGuardStep('options');
+    setDeleteGuardTarget({
+      type: 'space',
+      id,
+      name,
+      pathLabel: name,
+    });
   };
 
   const handleDeleteStorage = async (id: string, name: string) => {
@@ -1213,28 +1216,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     }
     const targetStorage = storages.find((st) => st.id === id);
     const parentSpace = spaces.find((sp) => sp.id === targetStorage?.space_id);
-    const scope = getAffectedScope('storage', id);
-
-    if (scope.sectionCount > 0 || scope.affectedItems.length > 0) {
-      triggerHaptic('tap');
-      setDeleteGuardStep('options');
-      setDeleteGuardTarget({
-        type: 'storage',
-        id,
-        name,
-        pathLabel: parentSpace ? `${parentSpace.name} > ${name}` : name,
-      });
-      return;
-    }
-
-    if (!window.confirm(`"${name}" 수납처를 삭제하시겠습니까?`)) return;
-
-    try {
-      await deleteLocationWithGuard('storage', id, 'empty');
-      showToast(`✅ "${name}" 수납처를 삭제했어요.`, 2200, 'success');
-    } catch (err: any) {
-      showToast('삭제 실패: ' + err.message, 3000, 'warning');
-    }
+    triggerHaptic('tap');
+    setDeleteGuardStep('options');
+    setDeleteGuardTarget({
+      type: 'storage',
+      id,
+      name,
+      pathLabel: parentSpace ? `${parentSpace.name} > ${name}` : name,
+    });
   };
 
   const handleDeleteSection = async (id: string, name: string) => {
@@ -1245,29 +1234,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     const targetSection = sections.find((sec) => sec.id === id);
     const parentStorage = storages.find((st) => st.id === targetSection?.storage_id);
     const parentSpace = spaces.find((sp) => sp.id === parentStorage?.space_id);
-    const scope = getAffectedScope('section', id);
-
-    if (scope.affectedItems.length > 0) {
-      triggerHaptic('tap');
-      const pathParts = [parentSpace?.name, parentStorage?.name, name].filter(Boolean);
-      setDeleteGuardStep('options');
-      setDeleteGuardTarget({
-        type: 'section',
-        id,
-        name,
-        pathLabel: pathParts.join(' > '),
-      });
-      return;
-    }
-
-    if (!window.confirm(`"${name}" 세부 위치를 삭제하시겠습니까?`)) return;
-
-    try {
-      await deleteLocationWithGuard('section', id, 'empty');
-      showToast(`✅ "${name}" 세부 위치를 삭제했어요.`, 2200, 'success');
-    } catch (err: any) {
-      showToast('삭제 실패: ' + err.message, 3000, 'warning');
-    }
+    const pathParts = [parentSpace?.name, parentStorage?.name, name].filter(Boolean);
+    triggerHaptic('tap');
+    setDeleteGuardStep('options');
+    setDeleteGuardTarget({
+      type: 'section',
+      id,
+      name,
+      pathLabel: pathParts.join(' > '),
+    });
   };
 
   // 보관위치 입력 폼 전체 초기화
@@ -3197,27 +3172,35 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         >
                           <Plus size={12} /> 수납처 추가
                         </button>
-                        <button 
+                        <button
+                          type="button"
+                          aria-label={`${s.name} 관리`}
+                          title="공간 관리"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleStartEditLocation('space', s.id);
+                            triggerHaptic('tickWeak');
+                            setLocationActionTarget({
+                              type: 'space',
+                              id: s.id,
+                              name: s.name,
+                              pathLabel: s.name,
+                            });
                           }}
-                          style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '6px', cursor: 'pointer', display: 'flex', transition: 'color var(--transition-fast)' }}
-                          onMouseEnter={(e) => e.currentTarget.style.color = 'var(--toss-blue)'}
-                          onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
-                        >
-                          <Edit2 size={16} />
-                        </button>
-                        <button 
-                          onClick={(e) => {
-                            e.stopPropagation(); // 공간 접기/펼치기 트리거 방지
-                            handleDeleteSpace(s.id, s.name);
+                          style={{
+                            border: 'none',
+                            background: '#f1f5f9',
+                            color: 'var(--text-secondary)',
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '8px',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
                           }}
-                          style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '6px', cursor: 'pointer', display: 'flex', transition: 'color var(--transition-fast)' }}
-                          onMouseEnter={(e) => e.currentTarget.style.color = 'var(--accent-red)'}
-                          onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
                         >
-                          <Trash2 size={16} />
+                          <MoreHorizontal size={16} />
                         </button>
                       </div>
                     </div>
@@ -3290,43 +3273,35 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                   >
                                     <Plus size={12} /> 세부위치 추가
                                   </button>
-                                  {canManageStructure && spaces.length > 1 && (
-                                    <button
-                                      type="button"
-                                      title="다른 공간으로 통째 이동"
-                                      aria-label="다른 공간으로 이동"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        openRelocateSheet('storage', st.id);
-                                      }}
-                                      style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '4px', cursor: 'pointer', display: 'flex' }}
-                                      onMouseEnter={(e) => e.currentTarget.style.color = 'var(--toss-blue)'}
-                                      onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
-                                    >
-                                      <ArrowRightLeft size={14} />
-                                    </button>
-                                  )}
-                                  <button 
+                                  <button
+                                    type="button"
+                                    aria-label={`${st.name} 관리`}
+                                    title="수납처 관리"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleStartEditLocation('storage', st.id);
+                                      triggerHaptic('tickWeak');
+                                      setLocationActionTarget({
+                                        type: 'storage',
+                                        id: st.id,
+                                        name: st.name,
+                                        pathLabel: `${s.name} > ${st.name}`,
+                                      });
                                     }}
-                                    style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '4px', cursor: 'pointer', display: 'flex' }}
-                                    onMouseEnter={(e) => e.currentTarget.style.color = 'var(--toss-blue)'}
-                                    onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
-                                  >
-                                    <Edit2 size={14} />
-                                  </button>
-                                  <button 
-                                    onClick={(e) => {
-                                      e.stopPropagation(); // 수납처 접기/펼치기 트리거 방지
-                                      handleDeleteStorage(st.id, st.name);
+                                    style={{
+                                      border: 'none',
+                                      background: '#eef2f6',
+                                      color: 'var(--text-secondary)',
+                                      width: '28px',
+                                      height: '28px',
+                                      borderRadius: '8px',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      flexShrink: 0,
                                     }}
-                                    style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '4px', cursor: 'pointer', display: 'flex' }}
-                                    onMouseEnter={(e) => e.currentTarget.style.color = 'var(--accent-red)'}
-                                    onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
                                   >
-                                    <Trash2 size={14} />
+                                    <MoreHorizontal size={15} />
                                   </button>
                                 </div>
                               </div>
@@ -3358,34 +3333,34 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                                         </span>
                                       </div>
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        {canManageStructure && storages.length > 1 && (
-                                          <button
-                                            type="button"
-                                            title="다른 수납처로 통째 이동"
-                                            aria-label="다른 수납처로 이동"
-                                            onClick={() => openRelocateSheet('section', se.id)}
-                                            style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '2px', cursor: 'pointer', display: 'flex' }}
-                                            onMouseEnter={(e) => e.currentTarget.style.color = 'var(--toss-blue)'}
-                                            onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
-                                          >
-                                            <ArrowRightLeft size={12} />
-                                          </button>
-                                        )}
-                                        <button 
-                                          onClick={() => handleStartEditLocation('section', se.id)}
-                                          style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '2px', cursor: 'pointer', display: 'flex' }}
-                                          onMouseEnter={(e) => e.currentTarget.style.color = 'var(--toss-blue)'}
-                                          onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
+                                        <button
+                                          type="button"
+                                          aria-label={`${se.name} 관리`}
+                                          title="세부 위치 관리"
+                                          onClick={() => {
+                                            triggerHaptic('tickWeak');
+                                            setLocationActionTarget({
+                                              type: 'section',
+                                              id: se.id,
+                                              name: se.name,
+                                              pathLabel: `${s.name} > ${st.name} > ${se.name}`,
+                                            });
+                                          }}
+                                          style={{
+                                            border: 'none',
+                                            background: '#f1f5f9',
+                                            color: 'var(--text-secondary)',
+                                            width: '26px',
+                                            height: '26px',
+                                            borderRadius: '7px',
+                                            cursor: 'pointer',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            flexShrink: 0,
+                                          }}
                                         >
-                                          <Edit2 size={12} />
-                                        </button>
-                                        <button 
-                                          onClick={() => handleDeleteSection(se.id, se.name)}
-                                          style={{ border: 'none', background: 'none', color: 'var(--text-tertiary)', padding: '2px', cursor: 'pointer', display: 'flex' }}
-                                          onMouseEnter={(e) => e.currentTarget.style.color = 'var(--accent-red)'}
-                                          onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
-                                        >
-                                          <Trash2 size={12} />
+                                          <MoreHorizontal size={14} />
                                         </button>
                                       </div>
                                     </div>
@@ -5759,7 +5734,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                   {itemCount > 0
                     ? '하위 물건을 다른 위치로 옮기거나 휴지통으로 보낸 뒤 안전하게 삭제할 수 있어요.'
-                    : '하위에 등록된 물건이 모두 비워졌어요. 이제 이 위치를 삭제할까요?'}
+                    : storageCount > 0 || sectionCount > 0
+                      ? '등록된 물건은 없고 빈 하위 위치만 남아 있어요. 삭제된 위치는 복구되지 않아요.'
+                      : '등록된 물건이 없는 빈 위치예요. 삭제된 위치는 복구되지 않아요.'}
                 </div>
               </div>
 
@@ -5904,6 +5881,147 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           );
         })()}
       </BottomSheet>
+      {/* [Phase 3 Step 8 UX 정리] 공간/수납처/세부위치 통합 관리(⋯) 바텀시트 */}
+      <BottomSheet
+        isOpen={Boolean(locationActionTarget)}
+        onClose={() => setLocationActionTarget(null)}
+        title="보관위치 관리"
+      >
+        {locationActionTarget && (() => {
+          const { type, id, name, pathLabel } = locationActionTarget;
+          const typeLabel = type === 'space' ? '공간' : type === 'storage' ? '수납처' : '세부 위치';
+          const canRelocate =
+            canManageStructure &&
+            ((type === 'storage' && spaces.length > 1) || (type === 'section' && storages.length > 1));
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingBottom: '8px' }}>
+              <div style={{
+                padding: '11px 14px',
+                borderRadius: '12px',
+                background: '#f8fafc',
+                border: '1px solid var(--border-light)',
+                fontSize: '14px',
+                fontWeight: '700',
+                color: 'var(--text-primary)',
+              }}>
+                "{pathLabel}" <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--text-tertiary)' }}>({typeLabel})</span>
+              </div>
+
+              {/* 1. 이름 · 사진 수정 */}
+              <button
+                type="button"
+                onClick={() => {
+                  setLocationActionTarget(null);
+                  handleStartEditLocation(type, id);
+                }}
+                style={{
+                  textAlign: 'left',
+                  padding: '13px 15px',
+                  borderRadius: '14px',
+                  border: '1px solid var(--border-light)',
+                  background: '#ffffff',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-primary)', flexShrink: 0 }}>
+                  <Edit2 size={17} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                    이름 · 사진 수정
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                    {typeLabel} 이름이나 아이콘·사진을 변경해요
+                  </div>
+                </div>
+              </button>
+
+              {/* 2. 통째 이동 (수납처/세부위치 + 소유자) */}
+              {type !== 'space' && (
+                <button
+                  type="button"
+                  disabled={!canRelocate}
+                  onClick={() => {
+                    setLocationActionTarget(null);
+                    openRelocateSheet(type, id);
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    padding: '13px 15px',
+                    borderRadius: '14px',
+                    border: canRelocate ? '1px solid rgba(49, 130, 246, 0.25)' : '1px solid var(--border-light)',
+                    background: canRelocate ? 'rgba(49, 130, 246, 0.04)' : '#f8fafc',
+                    opacity: canRelocate ? 1 : 0.55,
+                    cursor: canRelocate ? 'pointer' : 'not-allowed',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'var(--toss-blue-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--toss-blue)', flexShrink: 0 }}>
+                    <ArrowRightLeft size={17} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                      {type === 'storage' ? '다른 공간으로 통째 이동' : '다른 수납처로 통째 이동'}
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                      {!canManageStructure
+                        ? '보관소 소유자만 위치를 이동할 수 있어요'
+                        : !canRelocate
+                          ? `이동할 다른 ${type === 'storage' ? '공간' : '수납처'}가 아직 없어요`
+                          : '안에 들어 있는 모든 물건과 함께 통째로 옮겨요'}
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* 3. 삭제 */}
+              <button
+                type="button"
+                disabled={!canManageStructure}
+                onClick={() => {
+                  setLocationActionTarget(null);
+                  if (type === 'space') void handleDeleteSpace(id, name);
+                  else if (type === 'storage') void handleDeleteStorage(id, name);
+                  else void handleDeleteSection(id, name);
+                }}
+                style={{
+                  textAlign: 'left',
+                  padding: '13px 15px',
+                  borderRadius: '14px',
+                  border: canManageStructure ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid var(--border-light)',
+                  background: canManageStructure ? 'rgba(239, 68, 68, 0.04)' : '#f8fafc',
+                  opacity: canManageStructure ? 1 : 0.55,
+                  cursor: canManageStructure ? 'pointer' : 'not-allowed',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'var(--accent-red-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#dc2626', flexShrink: 0 }}>
+                  <Trash2 size={17} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '14.5px', fontWeight: '700', color: '#dc2626' }}>
+                    이 {typeLabel} 삭제하기
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                    {!canManageStructure
+                      ? '보관소 소유자만 위치를 삭제할 수 있어요'
+                      : '하위 물건은 옮기거나 30일 휴지통으로 안전하게 정리해요'}
+                  </div>
+                </div>
+              </button>
+            </div>
+          );
+        })()}
+      </BottomSheet>
+
       {/* [Phase 3 Step 8] 수납처 / 세부위치 통째 이동 바텀시트 */}
       <BottomSheet
         isOpen={Boolean(relocateTarget)}
