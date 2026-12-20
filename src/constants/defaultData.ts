@@ -18,6 +18,16 @@ export const DEFAULT_INITIAL_SPACES: InitialSeedSpace[] = [
   {
     name: '거실',
     icon: '/src/assets/icons/spaces/Living Room Office L.png',
+    storages: [
+      {
+        name: '거실 수납장',
+        icon: '🗄️',
+        sections: [
+          { name: '구급함 · 상비약' },
+          { name: '생활용품 칸' },
+        ],
+      },
+    ],
   },
   {
     name: '주방',
@@ -50,6 +60,16 @@ export const DEFAULT_INITIAL_SPACES: InitialSeedSpace[] = [
   {
     name: '서재',
     icon: '/src/assets/icons/spaces/Office Office L.png',
+    storages: [
+      {
+        name: '책상 서랍',
+        icon: '🗄️',
+        sections: [
+          { name: '1단' },
+          { name: '2단' },
+        ],
+      },
+    ],
   },
   {
     name: '욕실',

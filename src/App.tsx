@@ -41,7 +41,17 @@ export const triggerHaptic = (
 const AppContent: React.FC = () => {
   const { user, loading: authLoading, authError, activeGroup, myGroups, switchActiveGroup, submitJoinRequest, familyShareUnlockedUntil, isOwner: authIsOwner } = useAuth();
   const { dbError, items, loading: dataLoading } = useData();
-  const [addParams, setAddParams] = useState<{ initialMode?: 'single' | 'multi'; presetName?: string } | null>(null);
+  const [addParams, setAddParams] = useState<{
+    initialMode?: 'single' | 'multi';
+    presetName?: string;
+    presetLocation?: {
+      spaceName: string;
+      spaceIcon?: string;
+      storageName: string;
+      storageIcon?: string;
+      sectionName: string;
+    };
+  } | null>(null);
   const [isWelcomeOpen, setIsWelcomeOpen] = useState(false);
 
   // [v1.2.0 신규 사용자 활성화] 최초 방문(물건 0개 & 미확인) 시 1페이지 웰컴 모달 자동 노출

@@ -751,16 +751,28 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px' }}>
                   {[
-                    { icon: '🛂', label: '여권' },
-                    { icon: '💊', label: '상비약' },
-                    { icon: '🔌', label: '충전기 · 건전지' },
+                    {
+                      icon: '🛂',
+                      label: '여권',
+                      presetLocation: { spaceName: '서재', spaceIcon: '📚', storageName: '책상 서랍', storageIcon: '🗄️', sectionName: '1단' },
+                    },
+                    {
+                      icon: '💊',
+                      label: '상비약',
+                      presetLocation: { spaceName: '거실', spaceIcon: '🛋️', storageName: '거실 수납장', storageIcon: '🗄️', sectionName: '구급함 · 상비약' },
+                    },
+                    {
+                      icon: '🔌',
+                      label: '충전기 · 건전지',
+                      presetLocation: { spaceName: '서재', spaceIcon: '📚', storageName: '책상 서랍', storageIcon: '🗄️', sectionName: '2단' },
+                    },
                   ].map((preset) => (
                     <button
                       key={preset.label}
                       type="button"
                       onClick={() => {
                         triggerHaptic('tickWeak');
-                        onNavigateTab('add', { presetName: preset.label });
+                        onNavigateTab('add', { presetName: preset.label, presetLocation: preset.presetLocation });
                       }}
                       style={{
                         padding: '7px 11px',

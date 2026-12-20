@@ -74,7 +74,17 @@ interface AddTabProps {
   onNavigateTab: (tab: 'home' | 'explore' | 'add' | 'search' | 'settings', params?: any) => void;
   registerBackHandler?: (handler: () => boolean) => () => void;
   registerTabLeaveHandler?: (handler: (targetTab: string, params?: any) => boolean) => () => void;
-  initialParams?: { initialMode?: 'single' | 'multi'; presetName?: string } | null;
+  initialParams?: {
+    initialMode?: 'single' | 'multi';
+    presetName?: string;
+    presetLocation?: {
+      spaceName: string;
+      spaceIcon?: string;
+      storageName: string;
+      storageIcon?: string;
+      sectionName: string;
+    };
+  } | null;
   onClearParams?: () => void;
 }
 
@@ -87,6 +97,7 @@ export const AddTab: React.FC<AddTabProps> = ({
 }) => {
   const { 
     spaces, storages, sections, items,
+    createSpace, createStorage, createSection,
     createItem, updateItem, uploadImage, allTags 
   } = useData();
   const { user, activeGroup, isOwner: authIsOwner, canEditItems, activeGroupMembers } = useAuth();
@@ -130,7 +141,7 @@ export const AddTab: React.FC<AddTabProps> = ({
   };
   const [addMode, setAddMode] = useState<'single' | 'multi'>('single');
 
-  // [v1.2.0] 웰컴 화면/빈 홈 퀵 스타트에서 전달된 초기 모드 또는 추천 물건명 적용
+  // [v1.2.0 / v1.2.1] 웰컴 화면/빈 홈 퀵 스타트에서 전달된 초기 모드·추천 물건명·추천 위치 적용
   useEffect(() => {
     if (!initialParams) return;
     if (initialParams.initialMode === 'multi') {
@@ -142,6 +153,43 @@ export const AddTab: React.FC<AddTabProps> = ({
       setAddMode('single');
       setName(initialParams.presetName);
     }
+
+    const presetLoc = initialParams.presetLocation;
+    if (presetLoc) {
+      (async () => {
+        try {
+          // 1. 공간 조회 또는 자동 생성
+          let targetSpace = spaces.find((s) => s.name.trim() === presetLoc.spaceName.trim());
+          if (!targetSpace) {
+            targetSpace = await createSpace(presetLoc.spaceName, presetLoc.spaceIcon || '🏠');
+          }
+          // 2. 수납처 조회 또는 자동 생성
+          let targetStorage = storages.find(
+            (st) => st.space_id === targetSpace!.id && st.name.trim() === presetLoc.storageName.trim()
+          );
+          if (!targetStorage) {
+            targetStorage = await createStorage(
+              targetSpace.id,
+              presetLoc.storageName,
+              presetLoc.storageIcon || '🗄️'
+            );
+          }
+          // 3. 세부위치 조회 또는 자동 생성
+          let targetSection = sections.find(
+            (se) => se.storage_id === targetStorage!.id && se.name.trim() === presetLoc.sectionName.trim()
+          );
+          if (!targetSection) {
+            targetSection = await createSection(targetStorage.id, presetLoc.sectionName);
+          }
+          setSelectedSpaceId(targetSpace.id);
+          setSelectedStorageId(targetStorage.id);
+          setSelectedSectionId(targetSection.id);
+        } catch (err) {
+          console.warn('[AddTab] Failed to apply preset location:', err);
+        }
+      })();
+    }
+
     onClearParams?.();
   }, [initialParams]);
   const [multiImageFile, setMultiImageFile] = useState<File | null>(null);
