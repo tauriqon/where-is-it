@@ -42,6 +42,12 @@ const tossSupabaseStorageAdapter = {
       }
       return nativeVal;
     }
+
+    // [v1.2.2] v1.2.1 → v1.2.2 첫 업데이트 시 이전 오리진 localStorage에서 기존 세션 자동 이관
+    const migratedVal = await nativeStorage.getFromPreviousOrigin(key);
+    if (migratedVal) {
+      return migratedVal;
+    }
     return null;
   },
 

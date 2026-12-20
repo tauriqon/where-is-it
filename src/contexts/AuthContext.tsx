@@ -162,6 +162,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ]);
       };
 
+      // [v1.2.2] v1.2.1 → v1.2.2 첫 업데이트 시 이전 오리진 앱 설정(활성 보관소, 호칭, 온보딩, 핀 등) 자동 이관
+      try {
+        await nativeStorage.migratePreviousOriginAppKeys();
+      } catch (migErr) {
+        console.warn('[Auth] Previous origin app keys migration skipped:', migErr);
+      }
+
       // 1. Get or create anonymous session (캐시 우선 확인 + 타임아웃 시 익명 로그인 자동 폴백)
       let currentUser: UserSession | null = null;
       try {

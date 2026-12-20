@@ -1,9 +1,11 @@
-import { Storage as TossNativeStorage } from '@apps-in-toss/web-framework';
+import { Storage as TossNativeStorage, Migration } from '@apps-in-toss/web-framework';
 
 /**
- * [v1.2.2] 토스 앱인토스 공식 네이티브 영구 저장소(Storage) 래퍼
+ * [v1.2.2] 토스 앱인토스 공식 네이티브 영구 저장소(Storage) 래퍼 + 이전 오리진 자동 이관
  * - WebView localStorage는 새 버전(.ait) 배포/오리진 변경/캐시 정리 시 초기화될 수 있으나,
  *   토스 네이티브 Storage는 앱이 종료·업데이트되어도 기기에 영구 유지됨.
+ * - v1.2.1 → v1.2.2 첫 업데이트 시에는 토스 공식 getOriginStorage()로 이전 오리진의
+ *   localStorage(Supabase 세션, 활성 보관소, 호칭, 온보딩 여부 등)를 자동 무중단 이관함.
  * - 토스 앱 외부(일반 웹 브라우저)에서는 localStorage로 안전하게 폴백.
  */
 export const NATIVE_STORAGE_KEYS = {
@@ -11,7 +13,41 @@ export const NATIVE_STORAGE_KEYS = {
   ACTIVE_GROUP_ID: 'wii_native_active_group_id',
   MY_NICKNAME: 'wii_native_my_nickname',
   ONBOARDING_SEEN: 'wii_native_onboarding_seen',
+  SAFETY_BANNER_V122_SEEN: 'wii_v122_safety_banner_dismissed',
 } as const;
+
+let previousOriginStoragePromise: Promise<Record<string, string | null> | null> | null = null;
+
+/**
+ * 토스 공식 Migration API(getOriginStorage)로 이전 오리진의 localStorage를 1회 조회(메모이즈).
+ * 일반 웹 브라우저나 구버전 토스 앱에서는 안전하게 null 반환.
+ */
+const loadPreviousOriginLocalStorage = (): Promise<Record<string, string | null> | null> => {
+  if (previousOriginStoragePromise) {
+    return previousOriginStoragePromise;
+  }
+
+  previousOriginStoragePromise = (async () => {
+    try {
+      if (typeof Migration === 'undefined' || typeof Migration?.getOriginStorage !== 'function') {
+        return null;
+      }
+      const result = await Promise.race([
+        Migration.getOriginStorage(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
+      ]);
+      if (result && result.previous && result.previous.localStorage) {
+        return result.previous.localStorage;
+      }
+      return null;
+    } catch (err) {
+      console.warn('[NativeStorage] getOriginStorage unavailable or failed:', err);
+      return null;
+    }
+  })();
+
+  return previousOriginStoragePromise;
+};
 
 const hasNativeStorage = (): boolean => {
   try {
@@ -81,5 +117,65 @@ export const nativeStorage = {
       nativeStorage.removeItem(NATIVE_STORAGE_KEYS.MY_NICKNAME),
       nativeStorage.removeItem(NATIVE_STORAGE_KEYS.ONBOARDING_SEEN),
     ]);
+  },
+
+  /**
+   * 이전 오리진 localStorage에서 특정 키를 조회하고, 발견 시 현재 localStorage + 네이티브 Storage로 즉시 이관
+   */
+  getFromPreviousOrigin: async (key: string): Promise<string | null> => {
+    const prevStorage = await loadPreviousOriginLocalStorage();
+    if (!prevStorage) return null;
+    const prevVal = prevStorage[key];
+    if (typeof prevVal === 'string' && prevVal.length > 0) {
+      await nativeStorage.setItem(key, prevVal);
+      return prevVal;
+    }
+    return null;
+  },
+
+  /**
+   * 이전 오리진에 저장된 앱 설정 키(활성 보관소, 호칭, 온보딩, 알림일, 핀 목록)를 일괄 무중단 이관
+   */
+  migratePreviousOriginAppKeys: async (): Promise<void> => {
+    const prevStorage = await loadPreviousOriginLocalStorage();
+    if (!prevStorage) return;
+
+    const mirrorKeyIfMissing = async (localKey: string, nativeKey?: string) => {
+      const prevVal = prevStorage[localKey];
+      if (typeof prevVal !== 'string' || prevVal.length === 0) return;
+      try {
+        if (!localStorage.getItem(localKey)) {
+          localStorage.setItem(localKey, prevVal);
+        }
+      } catch {
+        // ignore
+      }
+      if (nativeKey) {
+        const existingNative = await nativeStorage.getItem(nativeKey);
+        if (!existingNative) {
+          await nativeStorage.setItem(nativeKey, prevVal);
+        }
+      }
+    };
+
+    await Promise.all([
+      mirrorKeyIfMissing('wii_active_group_id', NATIVE_STORAGE_KEYS.ACTIVE_GROUP_ID),
+      mirrorKeyIfMissing('wii_my_nickname', NATIVE_STORAGE_KEYS.MY_NICKNAME),
+      mirrorKeyIfMissing('wii_onboarding_seen_v1', NATIVE_STORAGE_KEYS.ONBOARDING_SEEN),
+      mirrorKeyIfMissing('wii_expiration_notify_days'),
+    ]);
+
+    // 기기별 핀 고정 목록(wii_pinned_items_*)도 함께 이관
+    for (const [k, v] of Object.entries(prevStorage)) {
+      if (k.startsWith('wii_pinned_items_') && typeof v === 'string' && v.length > 0) {
+        try {
+          if (!localStorage.getItem(k)) {
+            localStorage.setItem(k, v);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
   },
 };

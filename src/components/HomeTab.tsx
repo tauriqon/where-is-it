@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useData } from '../contexts/DataContext';
-import { Search, Archive, ChevronRight, Clock, Pin, Sparkles } from 'lucide-react';
+import { Search, Archive, ChevronRight, Clock, Pin, Sparkles, KeyRound, ShieldCheck, X } from 'lucide-react';
+import { nativeStorage, NATIVE_STORAGE_KEYS } from '../services/nativeStorage';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
 import ItemDetailBottomSheet from './ItemDetailBottomSheet';
@@ -54,6 +55,48 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   // [Phase 3 Step 9] 자주 찾는 물건(핀) 전체보기 바텀시트 열림 상태
   const [isPinnedSheetOpen, setIsPinnedSheetOpen] = useState(false);
+
+  // [v1.2.2] 기존 유저 대상 1회성 데이터 보호 강화 안심 배너 (네이티브 Storage에 닫힘 영구 저장)
+  const [showSafetyBanner, setShowSafetyBanner] = useState(false);
+
+  useEffect(() => {
+    if (loading || items.length === 0) {
+      setShowSafetyBanner(false);
+      return;
+    }
+    let cancelled = false;
+    const checkSafetyBanner = async () => {
+      try {
+        if (localStorage.getItem(NATIVE_STORAGE_KEYS.SAFETY_BANNER_V122_SEEN) === '1') {
+          if (!cancelled) setShowSafetyBanner(false);
+          return;
+        }
+        const nativeDismissed = await nativeStorage.getItem(NATIVE_STORAGE_KEYS.SAFETY_BANNER_V122_SEEN);
+        if (!cancelled) {
+          if (nativeDismissed === '1') {
+            try {
+              localStorage.setItem(NATIVE_STORAGE_KEYS.SAFETY_BANNER_V122_SEEN, '1');
+            } catch {}
+            setShowSafetyBanner(false);
+          } else {
+            setShowSafetyBanner(true);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+    void checkSafetyBanner();
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, items.length]);
+
+  const handleDismissSafetyBanner = () => {
+    triggerHaptic('tickWeak');
+    setShowSafetyBanner(false);
+    void nativeStorage.setItem(NATIVE_STORAGE_KEYS.SAFETY_BANNER_V122_SEEN, '1');
+  };
 
   // 물건 상세 바텀시트 열림 상태 (홈 화면 위에서 오버레이 팝업)
   const [viewItemId, setViewItemId] = useState<string | null>(null);
@@ -232,6 +275,92 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   return (
     <div className="page-transition">
+      {/* 0. [v1.2.2] 기존 유저 1회성 데이터 보호 강화 안심 배너 */}
+      {showSafetyBanner && (
+        <div
+          style={{
+            background: 'linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%)',
+            border: '1px solid rgba(49, 130, 246, 0.22)',
+            borderRadius: '16px',
+            padding: '12px 13px',
+            marginBottom: '12px',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '10px',
+            boxShadow: '0 4px 12px rgba(49, 130, 246, 0.06)',
+          }}
+        >
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '10px',
+              background: '#ffffff',
+              border: '1px solid rgba(49, 130, 246, 0.16)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              marginTop: '1px',
+            }}
+          >
+            <ShieldCheck size={18} color="var(--toss-blue)" strokeWidth={2.3} />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+              <span style={{ fontSize: '13.5px', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.2px' }}>
+                데이터 보호 기능이 강화되었어요
+              </span>
+              <button
+                type="button"
+                aria-label="안내 닫기"
+                onClick={handleDismissSafetyBanner}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  padding: '2px',
+                  cursor: 'pointer',
+                  color: 'var(--text-tertiary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '3px 0 8px 0', lineHeight: 1.45, wordBreak: 'keep-all' }}>
+              이제 앱 업데이트 후에도 내 물건이 안전하게 유지돼요. 기기 변경을 대비해 영구 복구 코드도 한 번 확인해 두세요!
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                handleDismissSafetyBanner();
+                onNavigateTab('settings', { subPage: 'recovery' });
+              }}
+              style={{
+                border: '1px solid rgba(49, 130, 246, 0.28)',
+                background: '#ffffff',
+                color: 'var(--toss-blue)',
+                fontSize: '12px',
+                fontWeight: '700',
+                padding: '5px 10px',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <KeyRound size={13} />
+              <span>영구 복구 코드 확인</span>
+              <ChevronRight size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. 보관 현황 Hero 카드 */}
       <div
         style={{
@@ -698,6 +827,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
         {recentActivityItems.length === 0 ? (
           items.length === 0 ? (
+            <div>
             <div
               style={{
                 background: 'linear-gradient(180deg, #f4f8ff 0%, #ffffff 100%)',
@@ -794,6 +924,56 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                   ))}
                 </div>
               </div>
+            </div>
+
+            {/* [v1.2.2] 빈 보관소 복구 바로가기 안전장치 카드 */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                onNavigateTab('settings', { subPage: 'recovery' });
+              }}
+              style={{
+                width: '100%',
+                marginTop: '10px',
+                padding: '13px 14px',
+                borderRadius: '16px',
+                border: '1px solid var(--border-subtle)',
+                background: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '10px',
+                    background: 'var(--toss-blue-light)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <KeyRound size={17} color="var(--toss-blue)" strokeWidth={2.2} />
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--text-primary)', letterSpacing: '-0.2px' }}>
+                    이미 사용하던 보관소가 있으신가요?
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px', lineHeight: 1.4, wordBreak: 'keep-all' }}>
+                    업데이트나 기기 변경으로 초기화되었다면 영구 복구 코드로 3초 만에 불러올 수 있어요.
+                  </div>
+                </div>
+              </div>
+              <ChevronRight size={16} color="var(--text-tertiary)" style={{ flexShrink: 0 }} />
+            </button>
             </div>
           ) : (
             <div 
