@@ -5974,114 +5974,142 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
           </div>
 
-          {/* 1. 엑셀/구글시트용 CSV */}
+          {/* 1. 엑셀/구글시트용 CSV 카드 */}
           <div style={{
+            padding: '14px',
+            borderRadius: '14px',
+            border: '1px solid var(--border-medium)',
+            background: '#ffffff',
             display: 'flex',
-            alignItems: 'stretch',
-            gap: '8px',
+            flexDirection: 'column',
+            gap: '10px',
           }}>
-            <button
-              type="button"
-              disabled={isExportingBackup}
-              onClick={() => void handleExportBackup('csv')}
-              style={{
-                flex: 1,
-                textAlign: 'left',
-                padding: '13px 14px',
-                borderRadius: '14px',
-                border: '1.5px solid var(--toss-blue)',
-                background: 'rgba(49, 130, 246, 0.05)',
-                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                opacity: isExportingBackup ? 0.6 : 1,
-              }}
-            >
+            <div>
               <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 📊 엑셀 · 스프레드시트용 (CSV)
               </div>
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
-                한글 깨짐 방지(UTF-8 BOM) 포함 · 엑셀에서 바로 열기
+                한글 깨짐 방지(UTF-8 BOM) 포함 · 엑셀·구글시트에서 바로 열기
               </div>
-            </button>
-            <button
-              type="button"
-              disabled={isExportingBackup}
-              onClick={() => void handleCopyBackup('csv')}
-              title="CSV 텍스트 복사"
-              style={{
-                padding: '0 12px',
-                borderRadius: '14px',
-                border: '1px solid var(--border-medium)',
-                background: '#ffffff',
-                color: 'var(--text-secondary)',
-                fontSize: '12px',
-                fontWeight: '700',
-                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '3px',
-                flexShrink: 0,
-              }}
-            >
-              <Copy size={15} />
-              <span>복사</span>
-            </button>
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                disabled={isExportingBackup}
+                onClick={() => void handleExportBackup('csv')}
+                style={{
+                  flex: 1,
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: 'var(--toss-blue)',
+                  color: '#ffffff',
+                  fontSize: '13.5px',
+                  fontWeight: '700',
+                  cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                  opacity: isExportingBackup ? 0.6 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Download size={15} />
+                <span>{isExportingBackup ? '내보내는 중...' : 'CSV 파일 내보내기'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isExportingBackup}
+                onClick={() => void handleCopyBackup('csv')}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border-medium)',
+                  background: '#f8fafc',
+                  color: 'var(--text-secondary)',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px',
+                  flexShrink: 0,
+                }}
+              >
+                <Copy size={14} />
+                <span>복사</span>
+              </button>
+            </div>
           </div>
 
-          {/* 2. 전체 구조 원본 JSON */}
+          {/* 2. 전체 구조 원본 JSON 카드 */}
           <div style={{
+            padding: '14px',
+            borderRadius: '14px',
+            border: '1px solid var(--border-medium)',
+            background: '#ffffff',
             display: 'flex',
-            alignItems: 'stretch',
-            gap: '8px',
+            flexDirection: 'column',
+            gap: '10px',
           }}>
-            <button
-              type="button"
-              disabled={isExportingBackup}
-              onClick={() => void handleExportBackup('json')}
-              style={{
-                flex: 1,
-                textAlign: 'left',
-                padding: '13px 14px',
-                borderRadius: '14px',
-                border: '1px solid var(--border-medium)',
-                background: '#ffffff',
-                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                opacity: isExportingBackup ? 0.6 : 1,
-              }}
-            >
+            <div>
               <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
                 🗂️ 전체 구조 원본 (JSON)
               </div>
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
                 공간·수납처·세부위치·물건·휴지통 전체 원본 데이터
               </div>
-            </button>
-            <button
-              type="button"
-              disabled={isExportingBackup}
-              onClick={() => void handleCopyBackup('json')}
-              title="JSON 텍스트 복사"
-              style={{
-                padding: '0 12px',
-                borderRadius: '14px',
-                border: '1px solid var(--border-medium)',
-                background: '#ffffff',
-                color: 'var(--text-secondary)',
-                fontSize: '12px',
-                fontWeight: '700',
-                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '3px',
-                flexShrink: 0,
-              }}
-            >
-              <Copy size={15} />
-              <span>복사</span>
-            </button>
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                disabled={isExportingBackup}
+                onClick={() => void handleExportBackup('json')}
+                style={{
+                  flex: 1,
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: 'var(--toss-blue-light)',
+                  color: 'var(--toss-blue)',
+                  fontSize: '13.5px',
+                  fontWeight: '700',
+                  cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                  opacity: isExportingBackup ? 0.6 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Download size={15} />
+                <span>{isExportingBackup ? '내보내는 중...' : 'JSON 파일 내보내기'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isExportingBackup}
+                onClick={() => void handleCopyBackup('json')}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border-medium)',
+                  background: '#f8fafc',
+                  color: 'var(--text-secondary)',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px',
+                  flexShrink: 0,
+                }}
+              >
+                <Copy size={14} />
+                <span>복사</span>
+              </button>
+            </div>
           </div>
 
           <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', lineHeight: 1.45, padding: '2px 2px 0' }}>
