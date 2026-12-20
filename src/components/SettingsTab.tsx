@@ -22,7 +22,7 @@ import { generateHapticFeedback, share } from '@apps-in-toss/web-framework';
 import { triggerRewardedAd } from '../services/ads';
 import { requestInAppReview, trackEvent } from '../services/analytics';
 import { showToast, showCustomAlert, showCustomConfirm } from '../utils/toast';
-import { buildBackupCsv, buildBackupJson, exportBackupFile, copyBackupText } from '../utils/backupExport';
+import { buildBackupCsv, buildBackupJson, exportBackupFile } from '../utils/backupExport';
 const triggerHaptic = (
   type:
     | 'tickWeak'
@@ -175,27 +175,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
         triggerHaptic('warning');
-        showToast('파일 내보내기에 실패했어요. 옆의 [복사] 버튼을 이용해 주세요.', 3000, 'warning');
+        showToast('파일 내보내기에 실패했어요. 잠시 후 다시 시도해 주세요.', 3000, 'warning');
       }
     } finally {
       setIsExportingBackup(false);
-    }
-  };
-
-  const handleCopyBackup = async (format: 'csv' | 'json') => {
-    if (isExportingBackup) return;
-    triggerHaptic('tap');
-    try {
-      const dataset = getBackupDataset();
-      const { content } = format === 'csv'
-        ? buildBackupCsv(dataset)
-        : buildBackupJson(dataset);
-      await copyBackupText(content);
-      triggerHaptic('success');
-      showToast(`📋 ${format.toUpperCase()} 백업 데이터를 클립보드에 복사했어요!`, 2500, 'success');
-    } catch {
-      triggerHaptic('warning');
-      showToast('클립보드 복사에 실패했어요.', 2500, 'warning');
     }
   };
 
@@ -5992,55 +5975,30 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 한글 깨짐 방지(UTF-8 BOM) 포함 · 엑셀·구글시트에서 바로 열기
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
-                disabled={isExportingBackup}
-                onClick={() => void handleExportBackup('csv')}
-                style={{
-                  flex: 1,
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: 'var(--toss-blue)',
-                  color: '#ffffff',
-                  fontSize: '13.5px',
-                  fontWeight: '700',
-                  cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                  opacity: isExportingBackup ? 0.6 : 1,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Download size={15} />
-                <span>{isExportingBackup ? '내보내는 중...' : 'CSV 파일 내보내기'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={isExportingBackup}
-                onClick={() => void handleCopyBackup('csv')}
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-medium)',
-                  background: '#f8fafc',
-                  color: 'var(--text-secondary)',
-                  fontSize: '13px',
-                  fontWeight: '700',
-                  cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                  flexShrink: 0,
-                }}
-              >
-                <Copy size={14} />
-                <span>복사</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={isExportingBackup}
+              onClick={() => void handleExportBackup('csv')}
+              style={{
+                width: '100%',
+                padding: '11px 12px',
+                borderRadius: '10px',
+                border: 'none',
+                background: 'var(--toss-blue-light)',
+                color: 'var(--toss-blue)',
+                fontSize: '13.5px',
+                fontWeight: '700',
+                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                opacity: isExportingBackup ? 0.6 : 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+            >
+              <Download size={15} />
+              <span>{isExportingBackup ? '내보내는 중...' : 'CSV 파일 내보내기'}</span>
+            </button>
           </div>
 
           {/* 2. 전체 구조 원본 JSON 카드 */}
@@ -6061,59 +6019,34 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 공간·수납처·세부위치·물건·휴지통 전체 원본 데이터
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
-                disabled={isExportingBackup}
-                onClick={() => void handleExportBackup('json')}
-                style={{
-                  flex: 1,
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: 'var(--toss-blue-light)',
-                  color: 'var(--toss-blue)',
-                  fontSize: '13.5px',
-                  fontWeight: '700',
-                  cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                  opacity: isExportingBackup ? 0.6 : 1,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Download size={15} />
-                <span>{isExportingBackup ? '내보내는 중...' : 'JSON 파일 내보내기'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={isExportingBackup}
-                onClick={() => void handleCopyBackup('json')}
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-medium)',
-                  background: '#f8fafc',
-                  color: 'var(--text-secondary)',
-                  fontSize: '13px',
-                  fontWeight: '700',
-                  cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                  flexShrink: 0,
-                }}
-              >
-                <Copy size={14} />
-                <span>복사</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={isExportingBackup}
+              onClick={() => void handleExportBackup('json')}
+              style={{
+                width: '100%',
+                padding: '11px 12px',
+                borderRadius: '10px',
+                border: 'none',
+                background: 'var(--toss-blue-light)',
+                color: 'var(--toss-blue)',
+                fontSize: '13.5px',
+                fontWeight: '700',
+                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                opacity: isExportingBackup ? 0.6 : 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+            >
+              <Download size={15} />
+              <span>{isExportingBackup ? '내보내는 중...' : 'JSON 파일 내보내기'}</span>
+            </button>
           </div>
 
           <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', lineHeight: 1.45, padding: '2px 2px 0' }}>
-            💡 기기 환경에 따라 파일 공유(카카오톡·파일 앱 저장) 또는 다운로드로 내보내지며, 우측 [복사] 버튼으로 텍스트를 바로 복사할 수도 있어요.
+            💡 기기 환경에 따라 파일 저장·공유(카카오톡·파일 앱) 또는 다운로드로 내보내져요.
           </div>
         </div>
       </BottomSheet>
