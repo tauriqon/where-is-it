@@ -370,3 +370,140 @@ create policy "group_invitations_delete" on public.group_invitations
 
 -- 실시간 동기화에 group_invitations 추가
 alter publication supabase_realtime add table public.group_invitations;
+
+-- =========================================================================
+-- 13. [v1.2.2] 토스 영구 익명 고유키(User.getAnonymousKey) 서버 바인딩 & 자동 복원
+-- =========================================================================
+-- 앱 업데이트 / 캐시 삭제 / 토스 재설치 / 기기 변경으로 익명 auth.uid()가 바뀌어도
+-- 토스 계정의 불변 해시(toss_anonymous_key)로 소유자 보관소 + 가족 공유 보관소 + 호칭을 100% 자동 복원
+alter table if exists public.group_members
+  add column if not exists toss_anonymous_key text default null;
+
+create index if not exists idx_group_members_toss_key
+  on public.group_members (toss_anonymous_key)
+  where toss_anonymous_key is not null;
+
+-- (1) 현재 익명 세션의 모든 group_members 행에 토스 고유키 바인딩
+create or replace function public.bind_toss_key_to_current_user(p_toss_key text)
+returns json
+language plpgsql
+security definer
+as $$
+declare
+  v_uid uuid;
+  v_clean_key text;
+  v_updated_count int := 0;
+begin
+  v_uid := auth.uid();
+  v_clean_key := trim(coalesce(p_toss_key, ''));
+  if v_uid is null or length(v_clean_key) < 8 then
+    return json_build_object('success', false, 'error', '유효하지 않은 세션 또는 토스 키입니다.');
+  end if;
+
+  update public.group_members
+  set toss_anonymous_key = v_clean_key
+  where user_id = v_uid
+    and toss_anonymous_key is distinct from v_clean_key;
+
+  get diagnostics v_updated_count = row_count;
+  return json_build_object('success', true, 'updated_count', v_updated_count);
+end;
+$$;
+
+-- (2) 토스 고유키로 이전 세션의 모든 보관소(소유자 + 가족 공유)와 호칭을 현재 auth.uid()로 무중단 재연결
+create or replace function public.relink_memberships_by_toss_key(p_toss_key text)
+returns json
+language plpgsql
+security definer
+as $$
+declare
+  v_uid uuid;
+  v_clean_key text;
+  v_relinked_count int := 0;
+  v_best_nickname text := null;
+  rec record;
+  v_existing_id uuid;
+  v_existing_role text;
+  v_existing_name text;
+  v_merged_role text;
+  v_merged_name text;
+begin
+  v_uid := auth.uid();
+  v_clean_key := trim(coalesce(p_toss_key, ''));
+  if v_uid is null or length(v_clean_key) < 8 then
+    return json_build_object('success', false, 'error', '유효하지 않은 세션 또는 토스 키입니다.');
+  end if;
+
+  for rec in
+    select id, group_id, user_id, role, user_name
+    from public.group_members
+    where toss_anonymous_key = v_clean_key
+      and user_id <> v_uid
+  loop
+    select id, role, user_name
+      into v_existing_id, v_existing_role, v_existing_name
+    from public.group_members
+    where group_id = rec.group_id
+      and user_id = v_uid
+    limit 1;
+
+    if v_existing_id is null then
+      update public.group_members
+      set user_id = v_uid
+      where id = rec.id;
+    else
+      v_merged_role := case
+        when v_existing_role = 'owner' or rec.role = 'owner' then 'owner'
+        when v_existing_role = 'editor' or rec.role = 'editor' then 'editor'
+        when v_existing_role = 'member' or rec.role = 'member' then 'member'
+        else coalesce(v_existing_role, rec.role, 'member')
+      end;
+
+      v_merged_name := case
+        when v_existing_name is not null and trim(v_existing_name) <> '' and trim(v_existing_name) not in ('소유자', '가족')
+          then trim(v_existing_name)
+        when rec.user_name is not null and trim(rec.user_name) <> '' and trim(rec.user_name) not in ('소유자', '가족')
+          then trim(rec.user_name)
+        else coalesce(nullif(trim(v_existing_name), ''), nullif(trim(rec.user_name), ''), '소유자')
+      end;
+
+      update public.group_members
+      set role = v_merged_role,
+          user_name = v_merged_name,
+          toss_anonymous_key = v_clean_key
+      where id = v_existing_id;
+
+      delete from public.group_members where id = rec.id;
+    end if;
+
+    -- 소유자 보관소라면 groups.owner_id도 현재 세션으로 동기화
+    if rec.role = 'owner' or exists (
+      select 1 from public.groups where id = rec.group_id and owner_id = rec.user_id
+    ) then
+      update public.groups
+      set owner_id = v_uid
+      where id = rec.group_id;
+    end if;
+
+    v_relinked_count := v_relinked_count + 1;
+  end loop;
+
+  select trim(user_name)
+    into v_best_nickname
+  from public.group_members
+  where user_id = v_uid
+    and user_name is not null
+    and trim(user_name) <> ''
+    and trim(user_name) not in ('소유자', '가족')
+  limit 1;
+
+  return json_build_object(
+    'success', true,
+    'relinked_count', v_relinked_count,
+    'restored_nickname', v_best_nickname
+  );
+end;
+$$;
+
+grant execute on function public.bind_toss_key_to_current_user(text) to anon, authenticated, service_role;
+grant execute on function public.relink_memberships_by_toss_key(text) to anon, authenticated, service_role;

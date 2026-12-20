@@ -1,4 +1,4 @@
-import { Storage as TossNativeStorage, Migration } from '@apps-in-toss/web-framework';
+import { Storage as TossNativeStorage, Migration, User as TossUser } from '@apps-in-toss/web-framework';
 
 /**
  * [v1.2.2] 토스 앱인토스 공식 네이티브 영구 저장소(Storage) 래퍼 + 이전 오리진 자동 이관
@@ -17,6 +17,43 @@ export const NATIVE_STORAGE_KEYS = {
 } as const;
 
 let previousOriginStoragePromise: Promise<Record<string, string | null> | null> | null = null;
+let tossAnonymousKeyPromise: Promise<string | null> | null = null;
+
+/**
+ * [v1.2.2] 토스 공식 User.getAnonymousKey()로 사용자별 영구 고유 해시 키를 1회 조회(메모이즈).
+ * - 별도 로그인 팝업/약관 동의 없이 토스 계정 단위 영구 불변 해시 발급 (Android/iOS 5.232.0+)
+ * - 앱 업데이트/캐시 삭제/재설치/기기 변경 시에도 소유자·가족 보관소와 호칭을 서버에서 자동 복원하는 키로 사용
+ * - 토스 앱 외부(일반 브라우저)나 구버전 토스 앱에서는 안전하게 null 반환
+ */
+export const getTossAnonymousKey = (): Promise<string | null> => {
+  if (tossAnonymousKeyPromise) {
+    return tossAnonymousKeyPromise;
+  }
+
+  tossAnonymousKeyPromise = (async () => {
+    try {
+      if (typeof TossUser === 'undefined' || typeof TossUser?.getAnonymousKey !== 'function') {
+        return null;
+      }
+      if (typeof TossUser.getAnonymousKey.isSupported === 'function' && !TossUser.getAnonymousKey.isSupported()) {
+        return null;
+      }
+      const res = await Promise.race([
+        TossUser.getAnonymousKey(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
+      ]);
+      if (res && res.type === 'HASH' && typeof res.hash === 'string' && res.hash.trim().length >= 8) {
+        return res.hash.trim();
+      }
+      return null;
+    } catch (err) {
+      console.warn('[NativeStorage] User.getAnonymousKey unavailable or failed:', err);
+      return null;
+    }
+  })();
+
+  return tossAnonymousKeyPromise;
+};
 
 /**
  * 토스 공식 Migration API(getOriginStorage)로 이전 오리진의 localStorage를 1회 조회(메모이즈).

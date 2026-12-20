@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { dbService } from '../services/db';
-import { nativeStorage, NATIVE_STORAGE_KEYS } from '../services/nativeStorage';
+import { nativeStorage, NATIVE_STORAGE_KEYS, getTossAnonymousKey } from '../services/nativeStorage';
 import type { UserSession, Group, GroupJoinRequest, GroupMember, GroupInvitation } from '../types';
 import { supabase, isSupabaseConfigured } from '../supabase';
 import { showCustomAlert } from '../utils/toast';
@@ -194,6 +194,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
+      // [v1.2.2] 토스 영구 익명 고유키(User.getAnonymousKey) 기반 서버 자동 재연결
+      // 앱 업데이트/캐시 삭제/재설치/기기 변경으로 새 auth.uid()가 발급되었더라도
+      // 토스 계정 해시로 기존 소유자 보관소 + 가족 공유 보관소 + 실제 호칭을 100% 자동 복원
+      const tossAnonymousKey = await getTossAnonymousKey();
+      if (tossAnonymousKey && isSupabaseConfigured && supabase && currentUser) {
+        try {
+          const { data: relinkData, error: relinkErr } = await supabase.rpc('relink_memberships_by_toss_key', {
+            p_toss_key: tossAnonymousKey,
+          });
+          if (relinkErr) {
+            console.warn('[Auth] Toss key relink skipped:', relinkErr.message);
+          } else if (relinkData && relinkData.success && relinkData.relinked_count > 0) {
+            console.log(`[Auth] Relinked ${relinkData.relinked_count} vault(s) automatically via Toss Anonymous Key`);
+            try {
+              localStorage.setItem('wii_onboarding_seen_v1', '1');
+            } catch {}
+            void nativeStorage.setItem(NATIVE_STORAGE_KEYS.ONBOARDING_SEEN, '1');
+            if (typeof relinkData.restored_nickname === 'string' && relinkData.restored_nickname.trim()) {
+              const restoredNick = relinkData.restored_nickname.trim();
+              try {
+                localStorage.setItem('wii_my_nickname', restoredNick);
+              } catch {}
+              void nativeStorage.setItem(NATIVE_STORAGE_KEYS.MY_NICKNAME, restoredNick);
+            }
+          }
+        } catch (relinkCatchErr) {
+          console.warn('[Auth] Toss key relink error:', relinkCatchErr);
+        }
+      }
+
       // 2. Load user's groups
       let groups = await dbService.groups.getMyGroups();
 
@@ -263,6 +293,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       setMyGroups(groups);
+
+      // [v1.2.2] 현재 사용자의 모든 소속 보관소(소유자 + 가족 공유)에 토스 영구 고유키 자동 바인딩
+      if (tossAnonymousKey && isSupabaseConfigured && supabase && currentUser) {
+        void (async () => {
+          try {
+            await supabase.rpc('bind_toss_key_to_current_user', { p_toss_key: tossAnonymousKey });
+          } catch (bindErr) {
+            console.warn('[Auth] Toss key binding skipped:', bindErr);
+          }
+        })();
+      }
 
       // [v1.2.2] 자동 호칭 동기화 및 네이티브 백업 복구
       // - '소유자'와 '가족'은 임시 기본값이므로 절대 실제 사용자 호칭을 덮어쓰지 못하도록 차단
@@ -529,6 +570,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const groups = await dbService.groups.getMyGroups();
       setMyGroups(groups);
+      // 신규 가족 공유 승인/참여 직후에도 토스 영구 고유키 자동 바인딩
+      if (isSupabaseConfigured && supabase) {
+        void (async () => {
+          try {
+            const tossKey = await getTossAnonymousKey();
+            if (tossKey) {
+              await supabase.rpc('bind_toss_key_to_current_user', { p_toss_key: tossKey });
+            }
+          } catch {}
+        })();
+      }
       return groups;
     } catch (err) {
       console.warn('Failed to refresh groups:', err);
@@ -562,6 +614,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setActiveGroup(targetGroup);
     localStorage.setItem('wii_active_group_id', targetGroup.id);
+    void nativeStorage.setItem(NATIVE_STORAGE_KEYS.ACTIVE_GROUP_ID, targetGroup.id);
     await refreshActiveGroupMembers(targetGroup.id);
   };
 
