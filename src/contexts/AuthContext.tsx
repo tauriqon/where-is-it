@@ -105,25 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const members = await dbService.groups.listMembers(groupId);
       setActiveGroupMembers(members);
 
-      // 자가 치유(Self-Healing): 현재 사용자가 이 보관소의 멤버(role === 'member')인 상태에서,
-      // 과거 소유자 호칭 자동 상속 버그로 인해 호칭이 보관소 소유자의 호칭으로 오염된 경우
-      // 사용자의 로컬 저장 호칭 또는 '가족'으로 안전하게 즉시 복구
       const currentUser = userRef.current;
-      const currentActive = activeGroupRef.current;
-      if (currentUser && currentActive && currentActive.id === groupId) {
-        const myMem = members.find(m => m.user_id === currentUser.id);
-        const ownerMem = members.find(m => m.role === 'owner' || m.user_id === currentActive.owner_id);
-
-        if (myMem && myMem.role === 'member' && ownerMem && ownerMem.user_name && myMem.user_name === ownerMem.user_name) {
-          const localSavedName = localStorage.getItem('wii_my_nickname');
-          const healedName = (localSavedName && localSavedName !== ownerMem.user_name) ? localSavedName : '가족';
-          console.log(`[Auth] Self-healing contaminated member nickname "${myMem.user_name}" -> "${healedName}"`);
-          setActiveGroupMembers(prev => prev.map(m => m.user_id === currentUser.id ? { ...m, user_name: healedName } : m));
-          dbService.groups.updateMemberName(groupId, currentUser.id, healedName).catch(e => {
-            console.warn('Failed to persist healed nickname:', e);
-          });
-        }
-      }
 
       // 소유자 호칭이 멤버 목록에 있으면 activeGroup 및 myGroups의 owner_name 동기화
       const ownerMem = members.find(m => m.role === 'owner' || (activeGroupRef.current && m.user_id === activeGroupRef.current.owner_id));
