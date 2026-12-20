@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { dbService } from '../services/db';
+import { nativeStorage, NATIVE_STORAGE_KEYS } from '../services/nativeStorage';
 import type { UserSession, Group, GroupJoinRequest, GroupMember, GroupInvitation } from '../types';
 import { supabase, isSupabaseConfigured } from '../supabase';
 import { showCustomAlert } from '../utils/toast';
@@ -130,6 +131,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActiveGroup(prev => (prev && prev.id === groupId ? { ...prev, owner_name: ownerMem.user_name } : prev));
         setMyGroups(prev => prev.map(g => (g.id === groupId ? { ...g, owner_name: ownerMem.user_name } : g)));
       }
+
+      // [v1.2.2] 내 유효한 호칭을 토스 네이티브 Storage에 자동 백업 (앱 업데이트 시 호칭 리셋 방지)
+      if (currentUser) {
+        const myCurrentMem = members.find(m => m.user_id === currentUser.id);
+        const myCleanName = myCurrentMem?.user_name?.trim();
+        if (myCleanName && myCleanName !== '소유자' && myCleanName !== '가족') {
+          const otherNames = new Set(
+            members
+              .filter(m => m.user_id !== currentUser.id && m.user_name)
+              .map(m => m.user_name!.trim().toLowerCase())
+          );
+          // 다른 멤버와 겹치지 않는 정상 호칭일 때만 백업
+          if (!otherNames.has(myCleanName.toLowerCase())) {
+            void nativeStorage.setItem(NATIVE_STORAGE_KEYS.MY_NICKNAME, myCleanName);
+          }
+        }
+      }
     } catch (err) {
       console.warn('Failed to load group members:', err);
     }
@@ -189,6 +207,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // 2. Load user's groups
       let groups = await dbService.groups.getMyGroups();
+
+      // [v1.2.2] 토스 네이티브 Storage 무인 자동 복원:
+      // 새 버전 출시/오리진 변경으로 WebView localStorage가 초기화되어 새 익명 세션이 발급된 경우,
+      // 토스 네이티브 Storage에 영구 백업된 마스터 복구 코드로 기존 보관소와 내 호칭을 자동 복구
+      try {
+        const [savedNativeMasterCode, savedNativeNickname, savedNativeOnboarding] = await Promise.all([
+          nativeStorage.getItem(NATIVE_STORAGE_KEYS.MASTER_CODE),
+          nativeStorage.getItem(NATIVE_STORAGE_KEYS.MY_NICKNAME),
+          nativeStorage.getItem(NATIVE_STORAGE_KEYS.ONBOARDING_SEEN),
+        ]);
+
+        if (savedNativeNickname && !localStorage.getItem('wii_my_nickname')) {
+          localStorage.setItem('wii_my_nickname', savedNativeNickname);
+        }
+        if (savedNativeOnboarding === '1') {
+          localStorage.setItem('wii_onboarding_seen_v1', '1');
+        }
+
+        if (savedNativeMasterCode) {
+          const alreadyHasMaster = groups.some(
+            (g) => g.code.toLowerCase() === savedNativeMasterCode.toLowerCase()
+          );
+          if (!alreadyHasMaster) {
+            console.log('[Auth] Restoring vault automatically from Toss Native Storage...');
+            try {
+              await dbService.groups.recoverByCode(savedNativeMasterCode);
+              groups = await dbService.groups.getMyGroups();
+              localStorage.setItem('wii_onboarding_seen_v1', '1');
+            } catch (autoRecoverErr) {
+              console.warn('[Auth] Auto-recover from native storage failed:', autoRecoverErr);
+            }
+          }
+        }
+      } catch (nativeErr) {
+        console.warn('[Auth] Native storage check failed:', nativeErr);
+      }
       
       // 3. If no groups exist, create a default private workspace group
       if (groups.length === 0) {
@@ -247,7 +301,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // 4. Resolve active group
-      const savedActiveGroupId = localStorage.getItem('wii_active_group_id');
+      const savedActiveGroupId =
+        localStorage.getItem('wii_active_group_id') ||
+        (await nativeStorage.getItem(NATIVE_STORAGE_KEYS.ACTIVE_GROUP_ID));
       let savedGroup = groups.find(g => g.id === savedActiveGroupId);
 
       // 자가 치유(Self-Healing): 무손실 합치기 완료 후 구 워크스페이스(아이템 0개)에 고립된 기기 자동 구제
@@ -284,6 +340,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (resolvedGroup) {
+        // [v1.2.2] 내 소유 보관소의 마스터 복구 코드 및 활성 보관소 ID를 토스 네이티브 Storage에 영구 백업
+        const myOwnedGroup =
+          groups.find((g) => g.my_role === 'owner' || g.owner_id === currentUser?.id) ||
+          (resolvedGroup.my_role === 'owner' || resolvedGroup.owner_id === currentUser?.id ? resolvedGroup : null);
+        if (myOwnedGroup?.code) {
+          void nativeStorage.setItem(NATIVE_STORAGE_KEYS.MASTER_CODE, myOwnedGroup.code);
+        }
+        void nativeStorage.setItem(NATIVE_STORAGE_KEYS.ACTIVE_GROUP_ID, resolvedGroup.id);
+        void nativeStorage.setItem(NATIVE_STORAGE_KEYS.ONBOARDING_SEEN, '1');
+
         await refreshActiveGroupMembers(resolvedGroup.id);
       }
 
@@ -551,6 +617,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!cleanName) return;
 
       localStorage.setItem('wii_my_nickname', cleanName);
+      if (cleanName !== '소유자' && cleanName !== '가족') {
+        void nativeStorage.setItem(NATIVE_STORAGE_KEYS.MY_NICKNAME, cleanName);
+      }
 
       // Optimistically update the UI members state
       setActiveGroupMembers(prev => 

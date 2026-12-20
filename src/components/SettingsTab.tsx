@@ -3,6 +3,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { isSupabaseConfigured, supabase } from '../supabase';
 import { dbService } from '../services/db';
+import { nativeStorage } from '../services/nativeStorage';
 import { GroupMember, StorageUnit } from '../types';
 import { APP_VERSION, ENABLE_FAMILY_SYNC } from '../version';
 import { 
@@ -623,6 +624,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             }
             await supabase.auth.signOut();
           }
+          // [v1.2.2] 공장 초기화 시 토스 네이티브 영구 백업 키도 함께 소거
+          await nativeStorage.clearAllBackupKeys();
         } catch (e) {
           console.warn('Sign out & auto-leave during reset error:', e);
         }

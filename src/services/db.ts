@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from '../supabase';
 import type { Space, StorageUnit, Section, Item, UserSession, Group, GroupMember, GroupJoinRequest, GroupInvitation } from '../types';
 import { compressImage } from '../utils/imageCompressor';
 import { DEFAULT_INITIAL_SPACES } from '../constants/defaultData';
+import { nativeStorage, NATIVE_STORAGE_KEYS } from './nativeStorage';
 
 // =========================================================================
 // MOCK DATA & LOCALSTORAGE FALLBACK
@@ -777,19 +778,48 @@ export const dbService = {
 
         // 1. 해당 보관소(groupData)의 기존 소유자/멤버 커스텀 호칭 우선 탐색
         let userName = '';
-        // 1. 복구 대상 보관소 내 '소유자(owner)'의 기존 호칭만 조회 (가족 멤버 호칭 오염 원천 차단)
-        const { data: vaultOwnerMembers } = await supabase
-          .from('group_members')
-          .select('user_name')
-          .eq('group_id', groupData.id)
-          .or(`role.eq.owner,user_id.eq.${groupData.owner_id}`)
-          .not('user_name', 'is', null)
-          .neq('user_name', '')
-          .neq('user_name', '소유자')
-          .order('created_at', { ascending: false });
+        // 1. 토스 네이티브 저장소 / 로컬 저장소에 보관된 내 호칭 우선 확인
+        const savedNativeNickname = (await nativeStorage.getItem(NATIVE_STORAGE_KEYS.MY_NICKNAME))?.trim();
+        const savedLocalNickname = typeof window !== 'undefined' ? localStorage.getItem('wii_my_nickname')?.trim() : null;
+        const candidateSavedName = savedNativeNickname || savedLocalNickname;
+        if (candidateSavedName && candidateSavedName !== '소유자' && candidateSavedName !== '가족') {
+          userName = candidateSavedName;
+        }
 
-        if (vaultOwnerMembers && vaultOwnerMembers.length > 0 && vaultOwnerMembers[0].user_name) {
-          userName = vaultOwnerMembers[0].user_name;
+        // 2. 저장된 호칭이 없다면 복구 대상 보관소 내 '소유자(owner)'의 진짜 기존 호칭 조회
+        //    (과거 버그로 가족 멤버 호칭이 owner 행에 오염된 경우를 걸러내기 위해 일반 멤버 호칭과 겹치는 이름은 제외)
+        if (!userName) {
+          const { data: allGroupMembers } = await supabase
+            .from('group_members')
+            .select('user_id, role, user_name, created_at')
+            .eq('group_id', groupData.id)
+            .order('created_at', { ascending: false });
+
+          if (allGroupMembers && allGroupMembers.length > 0) {
+            const nonOwnerNames = new Set(
+              allGroupMembers
+                .filter((m) => m.role !== 'owner' && m.user_id !== groupData.owner_id && m.user_name)
+                .map((m) => m.user_name!.trim().toLowerCase())
+            );
+
+            const ownerRows = allGroupMembers.filter(
+              (m) =>
+                (m.role === 'owner' || m.user_id === groupData.owner_id) &&
+                m.user_name &&
+                m.user_name.trim() !== '' &&
+                m.user_name.trim() !== '소유자'
+            );
+
+            // 일반 멤버(가족)와 이름이 겹치지 않는 진짜 소유자 호칭 최우선
+            const cleanOwnerRow = ownerRows.find(
+              (m) => !nonOwnerNames.has(m.user_name!.trim().toLowerCase())
+            );
+            if (cleanOwnerRow?.user_name) {
+              userName = cleanOwnerRow.user_name.trim();
+            } else if (ownerRows[0]?.user_name) {
+              userName = ownerRows[0].user_name.trim();
+            }
+          }
         }
 
         // 2. 보관소 내에 없다면 현재 사용자 세션의 다른 보관소 호칭 탐색
