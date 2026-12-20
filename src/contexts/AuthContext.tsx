@@ -36,7 +36,7 @@ interface AuthContextType {
   myRole: 'owner' | 'editor' | 'viewer';
   canEditItems: boolean;
   canManageStructure: boolean;
-  restoreByRecoveryCode: (code: string) => Promise<Group>;
+  restoreByRecoveryCode: (code: string, explicitNickname?: string) => Promise<Group>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -214,7 +214,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!alreadyHasMaster) {
             console.log('[Auth] Restoring vault automatically from Toss Native Storage...');
             try {
-              await dbService.groups.recoverByCode(savedNativeMasterCode);
+              await dbService.groups.restoreByCode(savedNativeMasterCode, savedNativeNickname || undefined);
               groups = await dbService.groups.getMyGroups();
               localStorage.setItem('wii_onboarding_seen_v1', '1');
             } catch (autoRecoverErr) {
@@ -744,12 +744,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const canEditItems = myRole === 'owner' || myRole === 'editor';
   const canManageStructure = myRole === 'owner';
 
-  const restoreByRecoveryCode = async (code: string): Promise<Group> => {
+  const restoreByRecoveryCode = async (code: string, explicitNickname?: string): Promise<Group> => {
     try {
       setLoading(true);
       setAuthError(null);
       const currentActive = activeGroupRef.current;
-      const restored = await dbService.groups.restoreByCode(code);
+      const restored = await dbService.groups.restoreByCode(code, explicitNickname);
 
       // Clean up temporary empty group if current active group is different and has no items
       if (currentActive && currentActive.id !== restored.id && user) {

@@ -553,6 +553,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   // 보관소 복구 코드 및 기기 변경 복원 상태 (현재 사용 중인 내 소유 보관소의 코드를 최우선 표시)
   const [recoveryInput, setRecoveryInput] = useState('');
+  const [recoveryNicknameInput, setRecoveryNicknameInput] = useState('');
   const [isRestoring, setIsRestoring] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const myRecoveryCode = (isOwnerActive && activeGroup?.code)
@@ -648,7 +649,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setIsRestoring(true);
     try {
       triggerHaptic('basicMedium');
-      const restored = await restoreByRecoveryCode(code);
+      const restored = await restoreByRecoveryCode(code, recoveryNicknameInput.trim() || undefined);
       triggerHaptic('success');
       await showCustomAlert(
         `🎉 "${restored.code || code}" 보관소가 성공적으로 복원되었습니다!\n\n확인을 누르면 복원된 보관소로 이동합니다.`,
@@ -2284,6 +2285,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     handleRestore();
                   }
                 }}
+              />
+              <input
+                type="text"
+                value={recoveryNicknameInput}
+                onChange={(e) => setRecoveryNicknameInput(e.target.value)}
+                placeholder="복구 후 사용할 내 호칭 (선택 · 예: Ed.Kim)"
+                disabled={isRestoring}
+                className="input-text"
+                style={{ fontSize: '14px', fontWeight: '500', padding: '10px 14px', minHeight: '42px', height: '42px', borderRadius: '10px' }}
               />
               <button
                 onClick={handleRestore}

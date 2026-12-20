@@ -740,7 +740,7 @@ export const dbService = {
       }
     },
 
-    restoreByCode: async (code: string): Promise<Group> => {
+    restoreByCode: async (code: string, explicitNickname?: string): Promise<Group> => {
       const cleanInput = code.trim().toLowerCase();
       if (!cleanInput) throw new Error('복구 코드를 입력해 주세요.');
 
@@ -778,12 +778,20 @@ export const dbService = {
 
         // 1. 해당 보관소(groupData)의 기존 소유자/멤버 커스텀 호칭 우선 탐색
         let userName = '';
+        // 0. 사용자가 복구 시 직접 입력한 호칭이 있으면 최우선 적용
+        const cleanExplicit = explicitNickname?.trim();
+        if (cleanExplicit) {
+          userName = cleanExplicit;
+        }
+
         // 1. 토스 네이티브 저장소 / 로컬 저장소에 보관된 내 호칭 우선 확인
-        const savedNativeNickname = (await nativeStorage.getItem(NATIVE_STORAGE_KEYS.MY_NICKNAME))?.trim();
-        const savedLocalNickname = typeof window !== 'undefined' ? localStorage.getItem('wii_my_nickname')?.trim() : null;
-        const candidateSavedName = savedNativeNickname || savedLocalNickname;
-        if (candidateSavedName && candidateSavedName !== '소유자' && candidateSavedName !== '가족') {
-          userName = candidateSavedName;
+        if (!userName) {
+          const savedNativeNickname = (await nativeStorage.getItem(NATIVE_STORAGE_KEYS.MY_NICKNAME))?.trim();
+          const savedLocalNickname = typeof window !== 'undefined' ? localStorage.getItem('wii_my_nickname')?.trim() : null;
+          const candidateSavedName = savedNativeNickname || savedLocalNickname;
+          if (candidateSavedName && candidateSavedName !== '소유자' && candidateSavedName !== '가족') {
+            userName = candidateSavedName;
+          }
         }
 
         // 2. 저장된 호칭이 없다면 복구 대상 보관소 내 '소유자(owner)'의 진짜 기존 호칭 조회
@@ -855,6 +863,16 @@ export const dbService = {
           await supabase.from('groups').update({ owner_id: userId }).eq('id', groupData.id);
         } catch {
           // If RLS prevents it, will be resolved by schema update
+        }
+
+        // 복구된 보관소 코드 및 호칭을 토스 네이티브 영구 저장소에 즉시 백업
+        void nativeStorage.setItem(NATIVE_STORAGE_KEYS.MASTER_CODE, groupData.code);
+        void nativeStorage.setItem(NATIVE_STORAGE_KEYS.ACTIVE_GROUP_ID, groupData.id);
+        if (userName && userName !== '소유자' && userName !== '가족') {
+          try {
+            localStorage.setItem('wii_my_nickname', userName);
+          } catch {}
+          void nativeStorage.setItem(NATIVE_STORAGE_KEYS.MY_NICKNAME, userName);
         }
 
         return groupData;
