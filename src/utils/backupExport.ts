@@ -125,8 +125,8 @@ export const exportBackupFile = async (
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
       const file = new File([blob], filename, { type: mimeType });
       if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        // iOS '파일에 저장' 시 title/text가 함께 전달되면 별도 '텍스트' 파일이 1개 더 저장되므로 files만 단독 전달
         await navigator.share({
-          title: '아 찾았다 · 내 데이터 백업',
           files: [file],
         });
         return 'shared';
