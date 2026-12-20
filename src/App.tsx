@@ -12,6 +12,7 @@ import BottomSheet from './components/BottomSheet';
 import WelcomeModal from './components/WelcomeModal';
 import { graniteEvent, closeView, generateHapticFeedback, Screen } from '@apps-in-toss/web-framework';
 import { APP_VERSION, ENABLE_FAMILY_SYNC } from './version';
+import { nativeStorage, NATIVE_STORAGE_KEYS } from './services/nativeStorage';
 
 const isTossInApp = typeof window !== 'undefined' && (
   window.navigator.userAgent.toLowerCase().includes('toss') ||
@@ -213,7 +214,25 @@ const AppContent: React.FC = () => {
 
   // 딥링크 공유 코드를 통한 자동 동기화 가입 신청 상태
   const [incomingSyncCode, setIncomingSyncCode] = useState<string | null>(null);
+  const [incomingSyncNickname, setIncomingSyncNickname] = useState('');
   const [isSubmittingIncomingSync, setIsSubmittingIncomingSync] = useState(false);
+
+  useEffect(() => {
+    if (!incomingSyncCode) return;
+    let cancelled = false;
+    const loadSavedNick = async () => {
+      try {
+        const localNick = localStorage.getItem('wii_my_nickname')?.trim();
+        const nativeNick = (await nativeStorage.getItem(NATIVE_STORAGE_KEYS.MY_NICKNAME))?.trim();
+        const candidate = [nativeNick, localNick].find(n => n && n !== '소유자' && n !== '가족') || '';
+        if (!cancelled && candidate) {
+          setIncomingSyncNickname(candidate);
+        }
+      } catch {}
+    };
+    void loadSavedNick();
+    return () => { cancelled = true; };
+  }, [incomingSyncCode]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !ENABLE_FAMILY_SYNC) return;
@@ -235,9 +254,21 @@ const AppContent: React.FC = () => {
     setIsSubmittingIncomingSync(true);
     try {
       triggerHaptic('success');
-      await submitJoinRequest(incomingSyncCode, '가족');
+      const cleanedInput = incomingSyncNickname.trim();
+      const savedLocal = localStorage.getItem('wii_my_nickname')?.trim();
+      const savedNative = (await nativeStorage.getItem(NATIVE_STORAGE_KEYS.MY_NICKNAME))?.trim();
+      const candidate = [cleanedInput, savedNative, savedLocal].find(
+        (n): n is string => Boolean(n && n !== '소유자' && n !== '가족')
+      );
+      const finalNickname = candidate || '가족';
+      if (candidate) {
+        try { localStorage.setItem('wii_my_nickname', candidate); } catch {}
+        void nativeStorage.setItem(NATIVE_STORAGE_KEYS.MY_NICKNAME, candidate);
+      }
+      await submitJoinRequest(incomingSyncCode, finalNickname);
       alert(`가족 보관소 "${incomingSyncCode}"에 공유를 신청했습니다!\n소유자가 승인하면 동기화가 활성화됩니다.`);
       setIncomingSyncCode(null);
+      setIncomingSyncNickname('');
       // 동기화 탭으로 바로 이동
       setActiveTab('settings');
       handleSettingsSubPageChange('sync');
@@ -1400,9 +1431,28 @@ const AppContent: React.FC = () => {
             <span style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '10px', wordBreak: 'keep-all', lineHeight: '1.4' }}>
               가족 보관소 초대
             </span>
-            <span style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '24px', wordBreak: 'keep-all', lineHeight: '1.5' }}>
+            <span style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '14px', wordBreak: 'keep-all', lineHeight: '1.5' }}>
               공유 코드 <strong>"{incomingSyncCode}"</strong> 보관소에 공유를 신청하고 함께 물건을 관리할까요?
             </span>
+
+            <input
+              type="text"
+              value={incomingSyncNickname}
+              onChange={(e) => setIncomingSyncNickname(e.target.value)}
+              placeholder="가족에게 보일 내 호칭 (예: 엄마, 아빠)"
+              maxLength={15}
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '11px 13px',
+                borderRadius: '12px',
+                border: '1px solid var(--border-medium)',
+                fontSize: '14px',
+                fontWeight: '600',
+                marginBottom: '18px',
+                outline: 'none',
+              }}
+            />
             
             <div style={{ display: 'flex', gap: '12px', width: '100%' }}>
               <button 

@@ -486,6 +486,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   }, [familyShareUnlockedUntil]);
 
   const [myNicknameInput, setMyNicknameInput] = useState('');
+  const [joinNicknameInput, setJoinNicknameInput] = useState('');
 
   // 내 호칭 정보 가져와서 인풋 상태 동기화
   const myMemberInfo = activeGroupMembers.find(m => m.user_id === user?.id);
@@ -494,6 +495,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   useEffect(() => {
     if (myNickname) {
       setMyNicknameInput(myNickname);
+      if (myNickname !== '소유자' && myNickname !== '가족') {
+        setJoinNicknameInput(prev => prev || myNickname);
+      }
     } else {
       setMyNicknameInput('');
     }
@@ -726,14 +730,26 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       return;
     }
 
-    const savedCustomNickname = localStorage.getItem('wii_my_nickname');
-    const memberName = activeGroupMembers.find(m => m.user_id === user?.id)?.user_name;
-    const rawNickname = savedCustomNickname || memberName || myNickname;
-    const safeNickname = (rawNickname && rawNickname !== '소유자') ? rawNickname.trim() : (myNickname || '가족');
+    const typedJoinNickname = joinNicknameInput.trim();
+    const savedCustomNickname = localStorage.getItem('wii_my_nickname')?.trim();
+    const memberName = activeGroupMembers.find(m => m.user_id === user?.id)?.user_name?.trim();
+    const realNickname = [typedJoinNickname, savedCustomNickname, memberName, myNickname?.trim()].find(
+      (n): n is string => Boolean(n && n !== '소유자' && n !== '가족')
+    );
+    const safeNickname = realNickname || '가족';
 
     try {
       setIsSyncing(true);
       setSyncError(null);
+
+      // 실제 사용자 호칭이 입력된 경우 내 호칭에도 즉시 동기화 (승인 후 '가족' 덮어쓰기 원천 차단)
+      if (realNickname) {
+        try {
+          await updateMyNickname(realNickname);
+        } catch (nickErr) {
+          console.warn('Pre-join nickname update skipped:', nickErr);
+        }
+      }
 
       // 소유자 승인 절차를 거치기 위해 참여 신청 전송 (승인 과정 복원)
       await submitJoinRequest(code, safeNickname);
@@ -3113,8 +3129,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         </div>
                       </div>
 
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)' }}>가족에게 보일 내 호칭</span>
+                        <input
+                          type="text"
+                          value={joinNicknameInput}
+                          onChange={(e) => setJoinNicknameInput(e.target.value)}
+                          placeholder="예: 엄마, 아빠, 첫째 (미입력 시 '가족')"
+                          maxLength={15}
+                          className="input-text"
+                          style={{ fontSize: '15px', minHeight: '48px', height: '48px', fontWeight: '600', borderRadius: '14px', boxSizing: 'border-box' }}
+                        />
+                      </div>
+
                       <span style={{ fontSize: '12.5px', color: 'var(--text-tertiary)', lineHeight: '1.45', display: 'block' }}>
-                        💡 신청 시 내 호칭(<strong style={{ color: 'var(--text-primary)' }}>{myNickname || '소유자'}</strong>)으로 소유자에게 전달되며, 소유자가 승인하면 자동으로 연결되어 온 가족이 실시간으로 함께 볼 수 있습니다.
+                        💡 신청 시 내 호칭(<strong style={{ color: 'var(--text-primary)' }}>{joinNicknameInput.trim() || (myNickname && myNickname !== '소유자' ? myNickname : '가족')}</strong>)으로 소유자에게 전달되며, 소유자가 승인하면 자동으로 연결되어 온 가족이 실시간으로 함께 볼 수 있습니다.
                       </span>
                       
                       {syncError && (

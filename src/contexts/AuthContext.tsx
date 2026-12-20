@@ -264,24 +264,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setMyGroups(groups);
 
-      // Auto-synchronize user nickname across all user's groups if a custom nickname exists
+      // [v1.2.2] 자동 호칭 동기화 및 네이티브 백업 복구
+      // - '소유자'와 '가족'은 임시 기본값이므로 절대 실제 사용자 호칭을 덮어쓰지 못하도록 차단
+      // - DB에 실제 호칭이 있으면 모든 내 보관소 행에 일관 동기화하고 네이티브 Storage에 백업
+      // - DB가 임시 기본값('소유자'/'가족')뿐이지만 네이티브/로컬에 실제 호칭이 남아있다면 DB로 자동 복원
       if (isSupabaseConfigured && supabase && currentUser) {
         try {
+          const isPlaceholderName = (name?: string | null): boolean => {
+            const trimmed = name?.trim();
+            return !trimmed || trimmed === '소유자' || trimmed === '가족';
+          };
+
           const { data: userMemberRows } = await supabase
             .from('group_members')
             .select('user_name')
             .eq('user_id', currentUser.id);
 
-          if (userMemberRows && userMemberRows.length > 1) {
-            const customRow = userMemberRows.find(m => m.user_name && m.user_name !== '소유자') || userMemberRows[0];
-            if (customRow && customRow.user_name) {
-              const targetName = customRow.user_name;
-              if (userMemberRows.some(m => m.user_name !== targetName)) {
+          if (userMemberRows && userMemberRows.length > 0) {
+            const realDbRow = userMemberRows.find(m => !isPlaceholderName(m.user_name));
+            const savedNativeNick = (await nativeStorage.getItem(NATIVE_STORAGE_KEYS.MY_NICKNAME))?.trim();
+            const savedLocalNick = localStorage.getItem('wii_my_nickname')?.trim();
+            const savedRealNick = !isPlaceholderName(savedNativeNick)
+              ? savedNativeNick!
+              : (!isPlaceholderName(savedLocalNick) ? savedLocalNick! : null);
+
+            const targetName = realDbRow?.user_name?.trim() || savedRealNick;
+            if (targetName) {
+              if (userMemberRows.some(m => m.user_name?.trim() !== targetName)) {
                 await supabase
                   .from('group_members')
                   .update({ user_name: targetName })
                   .eq('user_id', currentUser.id);
               }
+              try {
+                localStorage.setItem('wii_my_nickname', targetName);
+              } catch {}
+              void nativeStorage.setItem(NATIVE_STORAGE_KEYS.MY_NICKNAME, targetName);
             }
           }
         } catch (syncErr) {
