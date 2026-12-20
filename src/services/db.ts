@@ -777,10 +777,12 @@ export const dbService = {
 
         // 1. 해당 보관소(groupData)의 기존 소유자/멤버 커스텀 호칭 우선 탐색
         let userName = '';
+        // 1. 복구 대상 보관소 내 '소유자(owner)'의 기존 호칭만 조회 (가족 멤버 호칭 오염 원천 차단)
         const { data: vaultOwnerMembers } = await supabase
           .from('group_members')
           .select('user_name')
           .eq('group_id', groupData.id)
+          .or(`role.eq.owner,user_id.eq.${groupData.owner_id}`)
           .not('user_name', 'is', null)
           .neq('user_name', '')
           .neq('user_name', '소유자')
