@@ -154,6 +154,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   });
 
   const handleExportBackup = async (format: 'csv' | 'json') => {
+    if (!canManageStructure) {
+      showToast('데이터 백업은 보관소 소유자만 이용할 수 있어요.', 2800, 'info');
+      return;
+    }
     if (isExportingBackup) return;
     triggerHaptic('tap');
     setIsExportingBackup(true);
@@ -164,11 +168,24 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         : buildBackupJson(dataset);
       const mimeType = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8';
       const result = await exportBackupFile(filename, content, mimeType);
+      const isAndroidDevice = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
       triggerHaptic('success');
       if (result === 'shared') {
-        showToast(`✅ ${format.toUpperCase()} 백업 파일을 공유했어요.`, 2600, 'success');
+        showToast(
+          `✅ ${filename} 내보내기 완료! 선택한 앱 또는 기기의 [${isAndroidDevice ? '내 파일 > 다운로드' : '파일'}]에서 확인해 주세요.`,
+          3800,
+          'success'
+        );
       } else if (result === 'downloaded') {
-        showToast(`✅ ${filename} 파일이 저장되었어요.`, 2600, 'success');
+        if (isAndroidDevice) {
+          showToast(
+            `✅ 저장 완료! 기기의 [내 파일 > 다운로드] 폴더에서 ${filename}을(를) 확인해 주세요.`,
+            4200,
+            'success'
+          );
+        } else {
+          showToast(`✅ ${filename} 파일이 저장되었어요.`, 3000, 'success');
+        }
       } else {
         showToast(`📋 ${format.toUpperCase()} 백업 데이터를 클립보드에 복사했어요.`, 2600, 'success');
       }
@@ -1559,7 +1576,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </span>
                 </div>
               </div>
-              <ChevronRight size={16} color="var(--text-tertiary)" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                {!canManageStructure && (
+                  <span style={{
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    color: 'var(--text-tertiary)',
+                    background: '#f1f5f9',
+                    padding: '2px 7px',
+                    borderRadius: '6px',
+                  }}>
+                    소유자 전용
+                  </span>
+                )}
+                <ChevronRight size={16} color="var(--text-tertiary)" />
+              </div>
             </div>
 
             {/* 1-2. 내 프로필 / 호칭 관리 */}
@@ -5957,97 +5988,125 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
           </div>
 
-          {/* 1. 엑셀/구글시트용 CSV 카드 */}
-          <div style={{
-            padding: '14px',
-            borderRadius: '14px',
-            border: '1px solid var(--border-medium)',
-            background: '#ffffff',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}>
-            <div>
+          {!canManageStructure ? (
+            <div style={{
+              padding: '18px 16px',
+              borderRadius: '14px',
+              background: '#f8fafc',
+              border: '1px solid var(--border-light)',
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '8px',
+            }}>
+              <span style={{ fontSize: '26px' }}>🔒</span>
               <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
-                📊 엑셀 · 스프레드시트용 (CSV)
+                보관소 소유자 전용 기능이에요
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
-                한글 깨짐 방지(UTF-8 BOM) 포함 · 엑셀·구글시트에서 바로 열기
+              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.5, wordBreak: 'keep-all' }}>
+                가족 공유 보관소의 전체 데이터 백업은 소유자만 내보낼 수 있어요.
+                <br />
+                화면 상단에서 <strong>내 보관소</strong>로 전환한 뒤 이용해 주세요.
               </div>
             </div>
-            <button
-              type="button"
-              disabled={isExportingBackup}
-              onClick={() => void handleExportBackup('csv')}
-              style={{
-                width: '100%',
-                padding: '11px 12px',
-                borderRadius: '10px',
-                border: 'none',
-                background: 'var(--toss-blue-light)',
-                color: 'var(--toss-blue)',
-                fontSize: '13.5px',
-                fontWeight: '700',
-                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                opacity: isExportingBackup ? 0.6 : 1,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
-            >
-              <Download size={15} />
-              <span>{isExportingBackup ? '내보내는 중...' : 'CSV 파일 내보내기'}</span>
-            </button>
-          </div>
-
-          {/* 2. 전체 구조 원본 JSON 카드 */}
-          <div style={{
-            padding: '14px',
-            borderRadius: '14px',
-            border: '1px solid var(--border-medium)',
-            background: '#ffffff',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}>
-            <div>
-              <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
-                🗂️ 전체 구조 원본 (JSON)
+          ) : (
+            <>
+              {/* 1. 엑셀/구글시트용 CSV 카드 */}
+              <div style={{
+                padding: '14px',
+                borderRadius: '14px',
+                border: '1px solid var(--border-medium)',
+                background: '#ffffff',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}>
+                <div>
+                  <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                    📊 엑셀 · 스프레드시트용 (CSV)
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
+                    한글 깨짐 방지(UTF-8 BOM) 포함 · 엑셀·구글시트에서 바로 열기
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isExportingBackup}
+                  onClick={() => void handleExportBackup('csv')}
+                  style={{
+                    width: '100%',
+                    padding: '11px 12px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'var(--toss-blue-light)',
+                    color: 'var(--toss-blue)',
+                    fontSize: '13.5px',
+                    fontWeight: '700',
+                    cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                    opacity: isExportingBackup ? 0.6 : 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Download size={15} />
+                  <span>{isExportingBackup ? '내보내는 중...' : 'CSV 파일 내보내기'}</span>
+                </button>
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
-                공간·수납처·세부위치·물건·휴지통 전체 원본 데이터
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={isExportingBackup}
-              onClick={() => void handleExportBackup('json')}
-              style={{
-                width: '100%',
-                padding: '11px 12px',
-                borderRadius: '10px',
-                border: 'none',
-                background: 'var(--toss-blue-light)',
-                color: 'var(--toss-blue)',
-                fontSize: '13.5px',
-                fontWeight: '700',
-                cursor: isExportingBackup ? 'not-allowed' : 'pointer',
-                opacity: isExportingBackup ? 0.6 : 1,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
-            >
-              <Download size={15} />
-              <span>{isExportingBackup ? '내보내는 중...' : 'JSON 파일 내보내기'}</span>
-            </button>
-          </div>
 
-          <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', lineHeight: 1.45, padding: '2px 2px 0' }}>
-            💡 기기 환경에 따라 파일 저장·공유(카카오톡·파일 앱) 또는 다운로드로 내보내져요.
-          </div>
+              {/* 2. 전체 구조 원본 JSON 카드 */}
+              <div style={{
+                padding: '14px',
+                borderRadius: '14px',
+                border: '1px solid var(--border-medium)',
+                background: '#ffffff',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}>
+                <div>
+                  <div style={{ fontSize: '14.5px', fontWeight: '700', color: 'var(--text-primary)' }}>
+                    🗂️ 전체 구조 원본 (JSON)
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px', lineHeight: 1.4 }}>
+                    공간·수납처·세부위치·물건·휴지통 전체 원본 데이터
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isExportingBackup}
+                  onClick={() => void handleExportBackup('json')}
+                  style={{
+                    width: '100%',
+                    padding: '11px 12px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'var(--toss-blue-light)',
+                    color: 'var(--toss-blue)',
+                    fontSize: '13.5px',
+                    fontWeight: '700',
+                    cursor: isExportingBackup ? 'not-allowed' : 'pointer',
+                    opacity: isExportingBackup ? 0.6 : 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Download size={15} />
+                  <span>{isExportingBackup ? '내보내는 중...' : 'JSON 파일 내보내기'}</span>
+                </button>
+              </div>
+
+              <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', lineHeight: 1.45, padding: '2px 2px 0' }}>
+                💡 {/android/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '')
+                  ? '안드로이드에서는 기기의 [내 파일 > 다운로드] 폴더에 저장되거나 공유 시트로 전송돼요.'
+                  : '기기 환경에 따라 파일 저장·공유(카카오톡·파일 앱) 또는 다운로드로 내보내져요.'}
+              </div>
+            </>
+          )}
         </div>
       </BottomSheet>
 
