@@ -184,6 +184,9 @@ export const seedDefaultSpacesAndStorages = async (groupId: string, userId: stri
 // SERVICE ROUTER (SUPABASE OR MOCK)
 // =========================================================================
 
+// [v1.2.3] 동일 기기 내 동시 익명 가입(Race Condition) 원천 차단용 모듈 싱글톤 락
+let inFlightAnonymousSignIn: Promise<UserSession> | null = null;
+
 export const dbService = {
   // 1. Authentication
   auth: {
@@ -235,14 +238,38 @@ export const dbService = {
 
     signInAnonymously: async (): Promise<UserSession> => {
       if (isSupabaseConfigured && supabase) {
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (error) throw error;
-        if (!data.user) throw new Error('Failed to create anonymous session');
-        return {
-          id: data.user.id,
-          email: data.user.email,
-          is_anonymous: true,
-        };
+        // 1. 이미 진행 중인 익명 로그인 요청이 있다면 새 요청을 보내지 않고 동일 Promise 결과를 공유 (Promise Coalescing)
+        if (inFlightAnonymousSignIn) {
+          return inFlightAnonymousSignIn;
+        }
+
+        const supa = supabase;
+        inFlightAnonymousSignIn = (async () => {
+          try {
+            // 2. 호출 직전 이미 발급된 세션이 생겼는지 선확인 (중복 auth.users 생성 원천 차단)
+            const { data: { session: existingSession } } = await supa.auth.getSession();
+            if (existingSession?.user) {
+              return {
+                id: existingSession.user.id,
+                email: existingSession.user.email,
+                is_anonymous: existingSession.user.is_anonymous ?? true,
+              };
+            }
+
+            const { data, error } = await supa.auth.signInAnonymously();
+            if (error) throw error;
+            if (!data.user) throw new Error('Failed to create anonymous session');
+            return {
+              id: data.user.id,
+              email: data.user.email,
+              is_anonymous: true,
+            };
+          } finally {
+            inFlightAnonymousSignIn = null;
+          }
+        })();
+
+        return inFlightAnonymousSignIn;
       } else {
         let mockUser = getLocal<UserSession | null>(STORAGE_KEYS.USER, null);
         if (!mockUser) {
@@ -507,17 +534,12 @@ export const dbService = {
         const userId = session?.user?.id;
         if (!userId) throw new Error('User session not found');
 
-        // Insert into groups
-        const { data: groupData, error: groupErr } = await supabase
-          .from('groups')
-          .insert({ code, owner_id: userId })
-          .select()
-          .single();
-        if (groupErr) throw groupErr;
-
-        // Insert owner into group_members
+        // 소유자 초기 호칭 결정 ('소유자'와 '가족'은 임시 기본값이므로 실제 호칭 우선)
         const localSavedName = typeof window !== 'undefined' ? localStorage.getItem('wii_my_nickname') : null;
-        let initialUserName = (localSavedName && localSavedName.trim() && localSavedName !== '소유자') ? localSavedName.trim() : '소유자';
+        let initialUserName =
+          localSavedName && localSavedName.trim() && localSavedName.trim() !== '소유자' && localSavedName.trim() !== '가족'
+            ? localSavedName.trim()
+            : '소유자';
         const { data: existingMember } = await supabase
           .from('group_members')
           .select('user_name')
@@ -525,16 +547,45 @@ export const dbService = {
           .not('user_name', 'is', null)
           .neq('user_name', '')
           .neq('user_name', '소유자')
+          .neq('user_name', '가족')
           .order('created_at', { ascending: false })
           .limit(1);
         if (existingMember && existingMember.length > 0 && existingMember[0].user_name) {
           initialUserName = existingMember[0].user_name;
         }
 
-        const { error: memberErr } = await supabase
-          .from('group_members')
-          .insert({ group_id: groupData.id, user_id: userId, role: 'owner', user_name: initialUserName });
-        if (memberErr) throw memberErr;
+        // [v1.2.3] 1순위: groups + group_members 단일 트랜잭션 원자적 RPC 생성 (고아 groups 원천 차단)
+        let groupData: Group | null = null;
+        const { data: rpcRes, error: rpcErr } = await supabase.rpc('create_group_with_owner', {
+          p_code: code,
+          p_user_name: initialUserName,
+        });
+
+        if (!rpcErr && rpcRes && rpcRes.success && rpcRes.group) {
+          groupData = rpcRes.group as Group;
+        } else {
+          // RPC 미배포 환경 안전 폴백 (단, group_members 실패 시 생성된 groups 즉시 롤백 삭제)
+          if (rpcErr && rpcErr.code !== 'PGRST202' && !String(rpcErr.message || '').includes('create_group_with_owner')) {
+            throw rpcErr;
+          }
+          const { data: insertedGroup, error: groupErr } = await supabase
+            .from('groups')
+            .insert({ code, owner_id: userId })
+            .select()
+            .single();
+          if (groupErr) throw groupErr;
+
+          const { error: memberErr } = await supabase
+            .from('group_members')
+            .insert({ group_id: insertedGroup.id, user_id: userId, role: 'owner', user_name: initialUserName });
+          if (memberErr) {
+            try {
+              await supabase.from('groups').delete().eq('id', insertedGroup.id);
+            } catch {}
+            throw memberErr;
+          }
+          groupData = insertedGroup as Group;
+        }
 
         // 신규 보관함 생성 시 기본 6개 공간 및 필수 수납처 자동 생성
         try {

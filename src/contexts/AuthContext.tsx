@@ -64,6 +64,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     userRef.current = user;
   }, [user]);
   const isLeavingGroupRef = useRef(false);
+  // [v1.2.3] StrictMode 이중 마운트 및 웹뷰 재진입 시 loadUserSession 동시 2회 실행 원천 차단
+  const hasStartedSessionInitRef = useRef(false);
+  const sessionLoadInFlightRef = useRef(false);
   const [myGroups, setMyGroups] = useState<Group[]>([]);
   const [myRequests, setMyRequests] = useState<GroupJoinRequest[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<GroupJoinRequest[]>([]);
@@ -149,7 +152,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const loadUserSession = async () => {
+  const loadUserSession = async (forceRetry = false) => {
+    if (!forceRetry && sessionLoadInFlightRef.current) {
+      return;
+    }
+    sessionLoadInFlightRef.current = true;
     try {
       setLoading(true);
       setAuthError(null);
@@ -413,12 +420,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Failed to load auth session:', error);
       setAuthError(error.message || String(error));
     } finally {
+      sessionLoadInFlightRef.current = false;
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadUserSession();
+    if (hasStartedSessionInitRef.current) return;
+    hasStartedSessionInitRef.current = true;
+    void loadUserSession();
   }, []);
 
   // Polling effect for request approval and incoming requests updates

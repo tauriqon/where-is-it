@@ -507,3 +507,107 @@ $$;
 
 grant execute on function public.bind_toss_key_to_current_user(text) to anon, authenticated, service_role;
 grant execute on function public.relink_memberships_by_toss_key(text) to anon, authenticated, service_role;
+
+-- =========================================================================
+-- 14. [v1.2.3] 원자적 그룹+소유자 생성 RPC & 보안/성능 어드바이저 일괄 보강
+-- =========================================================================
+
+-- (1) groups + group_members 단일 트랜잭션 원자적 생성 RPC (고아 groups 원천 차단)
+create or replace function public.create_group_with_owner(
+  p_code text,
+  p_user_name text default '소유자'
+)
+returns json
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid;
+  v_clean_code text;
+  v_clean_name text;
+  v_group public.groups%rowtype;
+begin
+  v_uid := auth.uid();
+  v_clean_code := lower(trim(coalesce(p_code, '')));
+  v_clean_name := coalesce(nullif(trim(coalesce(p_user_name, '')), ''), '소유자');
+
+  if v_uid is null then
+    return json_build_object('success', false, 'error', '인증되지 않은 세션입니다.');
+  end if;
+  if length(v_clean_code) < 4 then
+    return json_build_object('success', false, 'error', '유효하지 않은 보관소 코드입니다.');
+  end if;
+
+  insert into public.groups (code, owner_id)
+  values (v_clean_code, v_uid)
+  returning * into v_group;
+
+  insert into public.group_members (group_id, user_id, role, user_name)
+  values (v_group.id, v_uid, 'owner', v_clean_name);
+
+  return json_build_object('success', true, 'group', row_to_json(v_group));
+end;
+$$;
+
+-- (2) 모든 기존 함수의 search_path 고정 (Supabase Security Advisor 0011 해소)
+alter function public.update_updated_at_column() set search_path = public, pg_temp;
+alter function public.update_items_updated_at_column() set search_path = public, pg_temp;
+alter function public.is_group_owner(uuid, uuid) set search_path = public, pg_temp;
+alter function public.remove_group_member(uuid, uuid) set search_path = public, pg_temp;
+alter function public.bind_toss_key_to_current_user(text) set search_path = public, pg_temp;
+alter function public.relink_memberships_by_toss_key(text) set search_path = public, pg_temp;
+
+-- (3) SECURITY DEFINER 함수에서 비인증 anon 롤 실행 권한 회수 (익명 로그인 유저는 authenticated 롤로 실행)
+revoke execute on function public.is_group_owner(uuid, uuid) from anon, public;
+revoke execute on function public.remove_group_member(uuid, uuid) from anon, public;
+revoke execute on function public.bind_toss_key_to_current_user(text) from anon, public;
+revoke execute on function public.relink_memberships_by_toss_key(text) from anon, public;
+revoke execute on function public.create_group_with_owner(text, text) from anon, public;
+
+grant execute on function public.is_group_owner(uuid, uuid) to authenticated, service_role;
+grant execute on function public.remove_group_member(uuid, uuid) to authenticated, service_role;
+grant execute on function public.bind_toss_key_to_current_user(text) to authenticated, service_role;
+grant execute on function public.relink_memberships_by_toss_key(text) to authenticated, service_role;
+grant execute on function public.create_group_with_owner(text, text) to authenticated, service_role;
+
+-- (4) 외래키 및 조회 성능 인덱스 보강 (Supabase Performance Advisor 0001 해소)
+create index if not exists idx_group_members_user_id on public.group_members (user_id);
+create index if not exists idx_group_join_requests_group_id on public.group_join_requests (group_id);
+create index if not exists idx_group_invitations_group_id on public.group_invitations (group_id);
+create index if not exists idx_spaces_group_id on public.spaces (group_id);
+create index if not exists idx_storages_space_id on public.storages (space_id);
+create index if not exists idx_storages_group_id on public.storages (group_id);
+create index if not exists idx_sections_storage_id on public.sections (storage_id);
+create index if not exists idx_sections_group_id on public.sections (group_id);
+create index if not exists idx_items_section_id on public.items (section_id);
+create index if not exists idx_items_group_id on public.items (group_id);
+
+-- (5) RLS auth.uid() 초기화 플랜 최적화 (Supabase Performance Advisor 0003 해소)
+drop policy if exists "spaces_group_policy" on public.spaces;
+create policy "spaces_group_policy" on public.spaces
+  for all using (
+    group_id in (select group_id from public.group_members where user_id = (select auth.uid()))
+    or (group_id is null and user_id = (select auth.uid()))
+  );
+
+drop policy if exists "storages_group_policy" on public.storages;
+create policy "storages_group_policy" on public.storages
+  for all using (
+    group_id in (select group_id from public.group_members where user_id = (select auth.uid()))
+    or (group_id is null and user_id = (select auth.uid()))
+  );
+
+drop policy if exists "sections_group_policy" on public.sections;
+create policy "sections_group_policy" on public.sections
+  for all using (
+    group_id in (select group_id from public.group_members where user_id = (select auth.uid()))
+    or (group_id is null and user_id = (select auth.uid()))
+  );
+
+drop policy if exists "items_group_policy" on public.items;
+create policy "items_group_policy" on public.items
+  for all using (
+    group_id in (select group_id from public.group_members where user_id = (select auth.uid()))
+    or (group_id is null and user_id = (select auth.uid()))
+  );
