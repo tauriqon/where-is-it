@@ -18,11 +18,74 @@ const SEARCH_VIEW_FREQUENCY = 5; // 검색상세 5회마다 1회
 const COOLDOWN_MS = 5 * 60 * 1000; // 최소 5분 시간 쿨다운 (300,000ms)
 const LOAD_TIMEOUT_MS = 8000; // 광고 로드 최대 대기 시간 (8초)
 const SHOW_START_TIMEOUT_MS = 10000; // 광고 시작 이벤트 대기 타임아웃 (10초)
+const RETRY_BACKOFF_MS = 3 * 60 * 1000; // 로드/노출 실패(1003/기타 오류) 시 최소 3분 재시도 금지
 
-// 전면 광고 로드/재생 상태 관리 (중복 로드 및 동시 송출 방지)
+// 앱인토스 공식 인앱 광고 에러 코드 (2026-12-26 광고 운영 정책 대응)
+const AD_ERROR_NO_FILL = 1003; // 광고 재고 부족
+const AD_ERROR_RESTRICTED_PLACEMENT = 1005; // 광고가 제한된 지면 (광고 회수 상태)
+
+// 전면 광고 로드/재생 상태 관리 (중복 로드, 동시 송출, 실패 반복 요청 방지)
 let isInterstitialLoaded = false;
 let interstitialLoadPromise: Promise<boolean> | null = null;
 let isShowingInterstitial = false;
+let isAdPlacementRestricted = false; // 1005 수신 시 해당 세션 광고 요청 전면 중단
+let nextAllowedLoadTime = 0; // 실패(1003/네트워크/타임아웃) 후 백오프 종료 시각
+
+/**
+ * 광고 제한(1005) 상태 여부 반환 (UI에서 광고 버튼 숨김 분기용)
+ */
+export const isAdRestricted = (): boolean => isAdPlacementRestricted;
+
+/**
+ * 토스 SDK 광고 에러 객체/문자열에서 공식 에러 코드(1005, 1003 등)를 안전하게 추출
+ */
+const extractAdErrorCode = (err: unknown): number | null => {
+  if (typeof err === 'number' && Number.isFinite(err)) return err;
+  if (typeof err === 'string') {
+    if (err.includes('1005')) return AD_ERROR_RESTRICTED_PLACEMENT;
+    if (err.includes('1003')) return AD_ERROR_NO_FILL;
+    return null;
+  }
+  if (err && typeof err === 'object') {
+    const obj = err as Record<string, unknown>;
+    const rawCode =
+      obj.code ??
+      obj.errorCode ??
+      (obj.error && typeof obj.error === 'object'
+        ? (obj.error as Record<string, unknown>).code ?? (obj.error as Record<string, unknown>).errorCode
+        : undefined);
+    if (typeof rawCode === 'number' && Number.isFinite(rawCode)) return rawCode;
+    if (typeof rawCode === 'string') {
+      const parsed = parseInt(rawCode, 10);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    const msg = typeof obj.message === 'string' ? obj.message : JSON.stringify(obj);
+    if (msg.includes('1005')) return AD_ERROR_RESTRICTED_PLACEMENT;
+    if (msg.includes('1003')) return AD_ERROR_NO_FILL;
+  }
+  return null;
+};
+
+/**
+ * 광고 로드/노출 에러 공통 처리 (1005 세션 중단 / 1003·기타 3분 백오프)
+ */
+const handleAdFailure = (context: string, err?: unknown): void => {
+  const code = extractAdErrorCode(err);
+  isInterstitialLoaded = false;
+
+  if (code === AD_ERROR_RESTRICTED_PLACEMENT) {
+    isAdPlacementRestricted = true;
+    console.warn(`[Ads] ${context}: Placement restricted (1005). Halting all ad requests for this session.`);
+    return;
+  }
+
+  nextAllowedLoadTime = Date.now() + RETRY_BACKOFF_MS;
+  if (code === AD_ERROR_NO_FILL) {
+    console.warn(`[Ads] ${context}: No ad fill (1003). Backing off for ${RETRY_BACKOFF_MS / 1000}s.`);
+  } else {
+    console.warn(`[Ads] ${context}: Ad failed (code=${code ?? 'unknown'}). Backing off for ${RETRY_BACKOFF_MS / 1000}s.`, err);
+  }
+};
 
 /**
  * 안전한 로컬 스토리지 숫자 읽기
@@ -53,6 +116,16 @@ const setStoredNumber = (key: string, value: number): void => {
  * - 중복 로드 요청은 하나의 Promise로 병합
  */
 export const loadInterstitialAd = async (timeoutMs: number = LOAD_TIMEOUT_MS): Promise<boolean> => {
+  // 1005(광고가 제한된 지면) 수신 시 세션 내 추가 요청 전면 중단
+  if (isAdPlacementRestricted) {
+    return false;
+  }
+
+  // 직전 로드 실패(1003/네트워크/타임아웃) 백오프 기간 중 짧은 간격 반복 요청 차단
+  if (Date.now() < nextAllowedLoadTime) {
+    return false;
+  }
+
   const canLoad = typeof GoogleAdMob !== 'undefined' &&
                   GoogleAdMob?.loadAppsInTossAdMob?.isSupported &&
                   GoogleAdMob.loadAppsInTossAdMob.isSupported();
@@ -101,7 +174,7 @@ export const loadInterstitialAd = async (timeoutMs: number = LOAD_TIMEOUT_MS): P
     };
 
     const timer = setTimeout(() => {
-      console.warn(`[Ads] Interstitial load timed out after ${timeoutMs}ms`);
+      handleAdFailure(`Interstitial load timed out (${timeoutMs}ms)`);
       finish(false);
     }, timeoutMs);
 
@@ -111,16 +184,17 @@ export const loadInterstitialAd = async (timeoutMs: number = LOAD_TIMEOUT_MS): P
         onEvent: (event) => {
           console.log('[Ads] Interstitial Load Event:', event.type);
           if (event.type === 'loaded') {
+            nextAllowedLoadTime = 0;
             finish(true);
           }
         },
         onError: (err) => {
-          console.warn('[Ads] Interstitial Load Error:', err);
+          handleAdFailure('Interstitial load onError', err);
           finish(false);
         },
       });
     } catch (e) {
-      console.error('[Ads] Interstitial load crash:', e);
+      handleAdFailure('Interstitial load crash', e);
       finish(false);
     }
   }).finally(() => {
@@ -146,6 +220,10 @@ export const preloadInterstitialAd = (): void => {
  * - 실제 노출 성공 시에만 쿨다운 기록 및 다음 광고 백그라운드 프리로드
  */
 const showInterstitialCore = async (reason: string): Promise<boolean> => {
+  if (isAdPlacementRestricted) {
+    return false;
+  }
+
   if (isShowingInterstitial) {
     console.log(`[Ads] Interstitial already showing. Skipping: ${reason}`);
     return false;
@@ -208,8 +286,7 @@ const showInterstitialCore = async (reason: string): Promise<boolean> => {
       // 광고가 아예 열리지 않고 무응답일 때를 대비한 안전 타임아웃 (show/impression 수신 시 해제)
       const startTimer = setTimeout(() => {
         if (!didShowOrImpress) {
-          console.warn('[Ads] Interstitial show start timed out.');
-          isInterstitialLoaded = false;
+          handleAdFailure('Interstitial show start timed out');
           finish(false);
         }
       }, SHOW_START_TIMEOUT_MS);
@@ -231,19 +308,17 @@ const showInterstitialCore = async (reason: string): Promise<boolean> => {
               }
               finish(true);
             } else if (event.type === 'failedToShow') {
-              isInterstitialLoaded = false;
+              handleAdFailure('Interstitial failedToShow', event);
               finish(false);
             }
           },
           onError: (err) => {
-            console.warn('[Ads] Interstitial error showing:', err);
-            isInterstitialLoaded = false;
+            handleAdFailure('Interstitial show onError', err);
             finish(false);
           },
         });
       } catch (e) {
-        console.error('[Ads] Interstitial ad crash:', e);
-        isInterstitialLoaded = false;
+        handleAdFailure('Interstitial show crash', e);
         finish(false);
       }
     });
@@ -317,6 +392,12 @@ export const triggerInterstitialAd = async (): Promise<boolean> => {
  * 가족 공유 활성화를 위해 보상형 동영상 광고를 재생합니다.
  */
 export const triggerRewardedAd = async (onSuccess: () => void): Promise<void> => {
+  // 1005(광고가 제한된 지면) 상태에서는 광고 요청 없이 기능을 정상 이용할 수 있도록 즉시 통과
+  if (isAdPlacementRestricted) {
+    onSuccess();
+    return;
+  }
+
   const isSupported = typeof GoogleAdMob !== 'undefined' && 
                       GoogleAdMob?.showAppsInTossAdMob?.isSupported && 
                       GoogleAdMob.showAppsInTossAdMob.isSupported();
@@ -325,59 +406,56 @@ export const triggerRewardedAd = async (onSuccess: () => void): Promise<void> =>
   const isTestAdGroup = REWARDED_AD_GROUP_ID.startsWith('test-');
 
   if (!isSupported || isTestAdGroup) {
-    console.log('[Ads] AdMob test mode active. Triggering test rewarded ad dialog.');
-    const confirmWatch = window.confirm(
-      '🎬 [보상형 광고 테스트 모드]\n\n토스 콘솔 정식 광고 ID 등록 전 테스트입니다.\n30초 동영상 광고 시청을 완료하고 24시간 동안 가족 공유 기능을 해금하시겠습니까?'
-    );
-    if (confirmWatch) {
-      alert('🎉 광고 시청 완료! 24시간 동안 가족 공유 기능이 해금되었습니다.');
-      onSuccess();
-    }
+    onSuccess();
     return;
   }
 
-  // 2. 실토스 앱 SDK 연동
-  try {
-    if (GoogleAdMob.loadAppsInTossAdMob?.isSupported?.()) {
-      GoogleAdMob.loadAppsInTossAdMob({
-        options: { adGroupId: REWARDED_AD_GROUP_ID },
-        onEvent: (event) => console.log('[Ads] Rewarded Load Event:', event.type),
-        onError: (err) => console.warn('[Ads] Rewarded Load Error:', err)
-      });
-    }
-  } catch (err) {
-    console.warn('[Ads] Failed to preload rewarded ad:', err);
-  }
-
+  // 2. 실토스 앱 SDK 연동 (실패·1005·타임아웃 시에도 절대 화면이 멈추지 않도록 안전 가드)
   return new Promise((resolve) => {
+    let settled = false;
     let rewarded = false;
+    let cleanup: (() => void) | undefined;
 
-    GoogleAdMob.showAppsInTossAdMob({
-      options: { adGroupId: REWARDED_AD_GROUP_ID },
-      onEvent: (event) => {
-        console.log('[Ads] Rewarded Event:', event.type);
-        if (event.type === 'userEarnedReward') {
-          rewarded = true;
-        } else if (event.type === 'dismissed') {
-          if (rewarded) {
-            onSuccess();
-          } else {
-            alert('⚠️ 동영상 광고를 끝까지 시청해야 보상이 지급됩니다.');
-          }
-          resolve();
-        } else if (event.type === 'failedToShow') {
-          console.warn('[Ads] Rewarded ad failed to show, fallback auto-grant reward for UX.');
-          alert('🎬 [테스트 모드] 광고가 송출되어 24시간 해금이 적용되었습니다.');
-          onSuccess();
-          resolve();
-        }
-      },
-      onError: (err) => {
-        console.error('[Ads] Rewarded ad error:', err);
-        alert('🎬 [테스트 모드] 광고 시청 완료 처리되어 24시간 해금이 적용되었습니다.');
+    const finish = (grantReward: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        cleanup?.();
+      } catch {}
+      if (grantReward) {
         onSuccess();
-        resolve();
       }
-    });
+      resolve();
+    };
+
+    const timer = setTimeout(() => {
+      handleAdFailure('Rewarded ad timed out');
+      finish(true);
+    }, SHOW_START_TIMEOUT_MS);
+
+    try {
+      cleanup = GoogleAdMob.showAppsInTossAdMob({
+        options: { adGroupId: REWARDED_AD_GROUP_ID },
+        onEvent: (event) => {
+          console.log('[Ads] Rewarded Event:', event.type);
+          if (event.type === 'userEarnedReward') {
+            rewarded = true;
+          } else if (event.type === 'dismissed') {
+            finish(rewarded);
+          } else if (event.type === 'failedToShow') {
+            handleAdFailure('Rewarded failedToShow', event);
+            finish(true);
+          }
+        },
+        onError: (err) => {
+          handleAdFailure('Rewarded show onError', err);
+          finish(true);
+        },
+      });
+    } catch (e) {
+      handleAdFailure('Rewarded show crash', e);
+      finish(true);
+    }
   });
 };
