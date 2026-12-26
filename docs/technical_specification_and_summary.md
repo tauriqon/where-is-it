@@ -1,9 +1,9 @@
 # 📘 '아 찾았다 · 내 물건 찾기' 공식 기술 명세 및 개발 요약서
 > **부제**: 토스(Apps in Toss) 공식 미니앱 아키텍처 백서 & 차세대 기획/설계 참조 가이드  
 > **공식 서비스명**: 아 찾았다 · 내 물건 찾기 (영문 프로젝트명: `where-is-it` / 토스 등록명: `family-inventory`)  
-> **현재 버전**: `v1.2.2-b00390` (**토스 심사 승인 & 라이브 출시 완료**)  
-> **차기 로드맵**: Phase 4 (`v1.3.0`) 토스 경량화·리텐션 최적화 + Phase 5 (`v2.0.0`) iOS·Android 독립 앱 확장  
-> **최종 갱신일**: 2026-12-22
+> **현재 버전**: `v1.3.0-b00393` (`v1.2.2` 토스 라이브 운영 중 / `v1.3.0` 토스 심사 검토 요청 완료)  
+> **차기 로드맵**: Phase 5 (`v2.0.0`) — 동일 Supabase 백엔드 100% 공유 iOS·Android 독립 앱(React Native Expo) 확장  
+> **최종 갱신일**: 2026-12-26
 
 ---
 
@@ -25,7 +25,7 @@
 | **프로젝트 코드명** | `where-is-it` (내부 저장소 식별자) |
 | **토스 콘솔 앱 식별자** | `family-inventory` |
 | **타깃 플랫폼** | 토스 인앱 웹뷰 (Apps in Toss / Granite Framework), 모바일 웹 |
-| **현재 라이브 버전** | `v1.2.2 (b00390)` (토스 공식 심사 승인 & 출시 완료) |
+| **현재 라이브 / 심사 버전** | 라이브 `v1.2.2 (b00390)` / 심사 검토 중 **`v1.3.0 (b00393)`** |
 | **브랜드 컬러** | Primary: `#3182f6` (토스 블루), Background: 토스 라이트/다크 HSL 시스템 |
 | **권한(Permissions)** | 카메라(`camera: access`), 사진 앨범(`photos: read`) |
 | **네비게이션 바 정책** | `withTitle: false`, `withBackButton: false` + 앱 상단 헤더 타이틀 콘솔명(`아 찾았다 · 내 물건 찾기`) 100% 일치 (토스 심사 가이드 준수) |
@@ -82,7 +82,8 @@ flowchart TD
 - **Authentication & Identity Persistence (`v1.2.2`)**:
   - Supabase 익명 인증(`persistSession: true`) + 커스텀 `tossSupabaseStorageAdapter` (`localStorage` → 토스 네이티브 `Storage` → `Migration.getOriginStorage()` 3단계 폴백)
   - 토스 공식 `User.getAnonymousKey()` 영구 해시를 `group_members.toss_anonymous_key`에 서버 바인딩하여 앱 업데이트·캐시 삭제·재설치·기기 변경 시에도 소유자·가족 공유 보관소 및 호칭 100% 자동 복원
-- **Storage**: Supabase Storage (`item-images` Public Bucket), 클라이언트 사전 압축(1024px JPEG) 및 `box_2d` 개별 크롭 썸네일 업로드
+- **Storage**: Supabase Storage (`item-images` Public Bucket), 클라이언트 사전 압축(1024px **WebP 우선 / JPEG 자동 폴백**) 및 `box_2d` 개별 크롭 썸네일 업로드
+- **초기 번들 최적화 (`v1.3.0`)**: Vite 8 Rolldown 벤더 청크 분리 + 4개 탭/`WelcomeModal`/`ItemDetailBottomSheet` `React.lazy` 지연 로딩 (메인 엔트리 `1,066 kB → 216 kB`, 500 kB 초과 경고 0건)
 
 ### 2.3 AI 비전 엔진 (AI Vision Engine — 보안 프록시 아키텍처)
 - **Proxy Architecture**: `supabase/functions/recognize-item/index.ts` Deno Edge Function을 통해 `GEMINI_API_KEY` Secret으로 중계 호출 (클라이언트 번들 API 키 노출 0건, JWT 검증 필수).
@@ -228,6 +229,7 @@ erDiagram
         boolean is_private "비공개 여부"
         boolean is_checked_out "꺼냄 상태 토글 (v1.2.0)"
         text checked_out_by "꺼낸 멤버 호칭 (v1.2.0)"
+        timestamp checked_out_at "꺼낸 시각 · 7일+ 미반납 추적 (v1.3.0)"
         timestamp deleted_at "30일 휴지통 Soft Delete (v1.2.0)"
         timestamp created_at
         timestamp updated_at "조건부 트리거 (꺼냄 토글 제외)"
@@ -242,11 +244,13 @@ erDiagram
 ```
 
 ### 4.2 주요 DB 트리거 및 Security Definer RPC (`supabase/schema.sql`)
-- `update_items_updated_at_column()`: `items` 수정 시 `updated_at`을 갱신하되, `is_checked_out` / `checked_out_by` 단독 변경(꺼냄/반납 토글)은 제외하여 홈 `최근 정리한 물건` 목록이 오염되지 않도록 보호.
+- `update_items_updated_at_column()`: `items` 수정 시 `updated_at`을 갱신하되, `is_checked_out` / `checked_out_by` / `checked_out_at` 단독 변경(꺼냄/반납 토글)은 제외하여 홈 `최근 정리한 물건` 목록이 오염되지 않도록 보호.
+- `create_group_with_owner(p_code, p_user_name)` (`v1.2.3`): `groups` + `group_members`를 단일 트랜잭션으로 원자적 생성해 고아 `groups` 발생 원천 차단.
 - `is_group_owner(target_group_id, check_user_id)`: RLS 정책 및 멤버 관리에서 소유자 권한 원자적 검증.
 - `remove_group_member(p_group_id, p_target_user_id)`: 소유자 전용 멤버 내보내기 RPC.
 - `bind_toss_key_to_current_user(p_toss_key)`: 현재 사용자의 모든 소속 `group_members` 행에 토스 영구 해시 기록.
 - `relink_memberships_by_toss_key(p_toss_key)`: 새 익명 세션 진입 시 토스 영구 해시로 기존 소유자·가족 공유 멤버십 및 `groups.owner_id`, 실제 호칭을 원자적 재연결(중복 행 자동 병합).
+- **보안·성능 일괄 보강 (`v1.2.3`~`v1.3.0`)**: 전 DB 함수 `SET search_path = public, pg_temp` 고정, `SECURITY DEFINER` RPC에서 `anon` 실행 권한 회수(`authenticated, service_role` 전용), 외래키 인덱스 10개 + `idx_items_checked_out_at` 부분 인덱스, 주요 4개 테이블 RLS `(select auth.uid())` 캐싱 최적화.
 
 ### 4.3 핵심 TypeScript 인터페이스 명세 (`src/types/index.ts`)
 
@@ -267,6 +271,7 @@ export interface Item {
   is_private?: boolean;
   is_checked_out?: boolean;
   checked_out_by?: string | null;
+  checked_out_at?: string | null;
   deleted_at?: string | null;
 }
 
@@ -320,6 +325,7 @@ export interface GroupMember {
    - **활성 기준**: 등록 물건 **5개 미만** 면제 (`MIN_ITEMS_FOR_ADS = 5`).
    - **노출 빈도**: 물건 등록/수정 **4회**마다 1회 (`SAVE_EDIT_FREQUENCY = 4`), 검색 상세 조회 **5회**마다 1회 (`SEARCH_VIEW_FREQUENCY = 5`).
    - **쿨다운 & 프리로드**: 최소 **5분(300초)** 쿨다운 강제 + 백그라운드 `load → loaded → show` 프리로드 + 1초 사전 안내 토스트.
+   - **12/26 광고 운영 정책 대응 (`v1.2.3-b00392`)**: `1005(광고 제한/회수)` 수신 시 해당 세션 광고 요청 전면 중단(Circuit Breaker), `1003(재고 부족)`·`failedToShow`·기타 오류·타임아웃 시 즉시 로딩 해제 및 **3분 백오프** 적용(자동 시나리오 6/6 검증 완료).
 3. **토스 전환 지표 (`src/services/analytics.ts`)**:
    - `item_created`, `item_searched`, `expiry_viewed` 전환 추적 및 1/3/7번째 등록 시 14일 쿨다운 인앱 리뷰 요청.
 
@@ -335,7 +341,7 @@ where-is-it/
 ├── src/
 │   ├── App.tsx                       # 메인 오케스트레이터, 탭 라우팅, 웰컴/딥링크/뒤로가기 LIFO
 │   ├── main.tsx                      # ReactDOM 진입점
-│   ├── version.ts                    # 공식 릴리즈 버전(v1.2.2) 및 빌드 번호(b00390)
+│   ├── version.ts                    # 공식 릴리즈 버전(v1.3.0) 및 빌드 번호(b00393)
 │   ├── index.css                     # 전역 스타일, 토스 HSL 디자인 토큰, 모바일 최적화
 │   ├── supabase.ts                   # Supabase 클라이언트 + 토스 네이티브 Storage 세션 어댑터
 │   ├── constants/

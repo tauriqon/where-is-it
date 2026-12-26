@@ -1,23 +1,21 @@
 # 🗺️ '아 찾았다 · 내 물건 찾기' 마스터 종합 개발 로드맵 (Dual-Track Edition)
 > **부제**: 토스 미니앱 `v1.3.0` 성능·리텐션 최적화(트랙 A) + 단일 Supabase 공유 iOS·Android 독립 앱 확장(트랙 B) 통합 실행 플랜  
-> **최종 갱신일**: 2026-12-22 (`v1.2.2-b00390` — **토스 심사 승인 & 라이브 출시 완료** / Phase 4~5 듀얼 트랙 상세 실행 계획 반영)
+> **최종 갱신일**: 2026-12-26 (`v1.3.0-b00393` — **트랙 A 초압축 완료 & 토스 심사 검토 요청** / 트랙 B Expo 독립 앱 착수 준비)
 
 ---
 
 ## 📌 1. 현재까지의 개발 및 출시 현황 (As-Is)
 
-현재 **`아 찾았다 · 내 물건 찾기`**는 **`Phase 1 (v1.0.0)`**, **`Phase 2 & 2.5 (v1.1.0)`**, **`Phase 3 메인 (v1.2.0-b00377)`**, **`Phase 3 마무리 (v1.2.1-b00384)`**까지 모두 **토스 공식 심사 승인 및 라이브 출시**를 완료했습니다.  
-또한 **`Phase 3.5 (v1.2.2-b00390)`**에서 **토스 영구 익명 고유키(`User.getAnonymousKey`) 서버 바인딩**, **네이티브 `Storage` 세션 영속화**, **가족 호칭 덮어쓰기 근본 해결**까지 완결하여 **토스 공식 심사 승인 및 라이브 출시를 완료**했습니다.
+현재 **`아 찾았다 · 내 물건 찾기`**는 **`Phase 1 (v1.0.0)`**, **`Phase 2 & 2.5 (v1.1.0)`**, **`Phase 3 (v1.2.0~v1.2.1)`**, **`Phase 3.5 (v1.2.2-b00390)`**까지 모두 **토스 공식 심사 승인 및 라이브 출시**를 완료했습니다.  
+이어 **`v1.2.3 (b00391~b00392)`**에서 **동시 익명 로그인 Race Condition 차단·원자적 그룹 생성 RPC·운영 DB 보안/인덱스 보강·12/26 토스 인앱 광고 운영 정책(`1005`/`1003`) 대응**을 완료했고, **트랙 A 초압축(`v1.3.0-b00393`)**으로 **Vite 코드 스플리팅(`1,066 kB → 216 kB`), WebP 우선 압축, `items.checked_out_at` 공유 컬럼 운영 DB 반영 및 홈 `[N일째 미반납]` 강조 배지**까지 완결하여 **토스 공식 심사 검토 요청 완료** 상태입니다.
 
-> **핵심 전략 전환**: `v1.2.2`로 실생활 물건 찾기 앱의 핵심 기능과 영구 신원 아키텍처가 모두 완성되었습니다. 이제부터는 무리한 기능 추가 관성을 멈추고, **① 트랙 A: 토스 미니앱 성능·리텐션 최적화(`v1.3.0`)**와 **② 트랙 B: 동일 Supabase 백엔드를 100% 공유하는 iOS·Android 독립 앱(React Native Expo) 확장**의 듀얼 트랙으로 전환합니다.
+> **핵심 전략 전환**: 트랙 A의 핵심 성능·공유 DB 작업(`v1.3.0-b00393`)을 초압축 완료했으므로, 나머지 웹뷰 전용/후순위 과제(Day-0 광고 유예·`.ics`·JSON 복원)는 보류하고 **트랙 B: 동일 Supabase 백엔드를 100% 공유하는 iOS·Android 독립 앱(React Native Expo, `v2.0.0`)** 구축으로 바로 진입합니다.
 
 ```mermaid
 flowchart LR
-    A["Phase 1~2.5\nv1.0.0 ~ v1.1.0\n✅ 출시 완료"] --> B["Phase 3\nv1.2.0 ~ v1.2.1\n✅ 승인 & 출시"]
-    B --> C["Phase 3.5\nv1.2.2-b00390\n영구 신원 바인딩\n✅ 승인 & 출시"]
-    C --> D["Track A · Phase 4\n토스 v1.3.0 (1~2주차)\n번들·WebP·리마인더·복원"]
-    D --> G{"2주차 지표 검증\nDecision Gate"}
-    G --> E["Track B · Phase 5\niOS·Android 독립 앱 (3~6주차)\nExpo·위젯·OS푸시·구독"]
+    A["Phase 1~3.5\nv1.0.0 ~ v1.2.2\n✅ 승인 & 출시"] --> B["Hotfix & Policy\nv1.2.3-b00391~392\nDB안정화·광고1005대응\n✅ 완료"]
+    B --> C["Track A · Phase 4\nv1.3.0-b00393\n번들·WebP·checked_out_at\n⏳ 토스 심사 검토 중"]
+    C --> D["🔥 Track B · Phase 5\niOS·Android 독립 앱\nExpo·위젯·OS푸시·구독\n🔜 바로 착수"]
 ```
 
 ---
@@ -30,7 +28,9 @@ flowchart LR
 | **Phase 2 & 2.5** | `v1.1.0-b00285`~`b00342` | 워크스페이스 전환 가족 공유, 1회용 초대 코드, 6자리 영구 복구 코드, Gemini 보안 프록시 Edge Function, 사진 우선 AI 재인식, 홈/탐색/검색 리뉴얼, `EditLocationPicker` 통일, 광고 프리로드 정상화 | ✅ 출시 완료 |
 | **Phase 3 (Main)** | `v1.2.0-b00343`~`b00377` | 중복 감지·수량 합치기, 30일 휴지통(`deleted_at`), 가족 RBAC 권한(`owner/editor/viewer`), **🥇 1컷 다중 AI 인식(최대 12개 + `box_2d` 크롭)**, **🥈 동의어/상황 태그**, **🥉 `[보관 중/꺼냄]` 토글 & 조건부 `updated_at` 트리거**, 위치 삭제 분배 가드, 이동/선택 정리 UI 100% 통일, 기기별 `📌 핀`, 웰컴 모달·빈 홈 퀵스타트·광고 임계값 현실화(`MIN_ITEMS_FOR_ADS: 5`) | ✅ 승인 & 출시 |
 | **Phase 3 (Step 10)** | `v1.2.1-b00378`~`b00384` | 소유자 전용 CSV(UTF-8 BOM) / JSON 백업 내보내기, iOS 파일 단독 공유 정제, 안드로이드 `[내 파일 > 다운로드]` 경로 안내, 빈 홈 퀵 칩 현실 위치 매핑 | ✅ 승인 & 출시 |
-| **Phase 3.5 (Stability)** | **`v1.2.2-b00390`** | **토스 `User.getAnonymousKey()` 서버 영구 바인딩(`toss_anonymous_key` + `bind/relink` RPC)**, 토스 네이티브 `Storage` 세션 어댑터, `Migration.getOriginStorage()` 이전 오리진 자동 이관, `'가족'` 임시 호칭 덮어쓰기 근본 해결, 참여/딥링크/복구 호칭 직접 입력, 빈 홈 복구 바로가기 & 1회성 안심 배너 | ✅ 승인 & 출시 |
+| **Phase 3.5 (Stability)** | `v1.2.2-b00390` | **토스 `User.getAnonymousKey()` 서버 영구 바인딩(`toss_anonymous_key` + `bind/relink` RPC)**, 토스 네이티브 `Storage` 세션 어댑터, `Migration.getOriginStorage()` 이전 오리진 자동 이관, `'가족'` 임시 호칭 덮어쓰기 근본 해결, 참여/딥링크/복구 호칭 직접 입력, 빈 홈 복구 바로가기 & 1회성 안심 배너 | ✅ 승인 & 출시 |
+| **Stability & Policy** | `v1.2.3-b00391`~`b00392` | 동시 익명 로그인 Race Condition 2중 차단(진입 가드 + 싱글톤 Promise 락), 원자적 그룹 생성 RPC(`create_group_with_owner`), DB 보안/성능 어드바이저 일괄 보강(`search_path`·`anon` 권한 회수·외래키 인덱스 10개·RLS 최적화), **12/26 토스 인앱 광고 정책(`1005` 세션 Circuit Breaker · `1003`/실패 3분 백오프) 6/6 테스트 검증** | ✅ 완료 (`v1.3.0` 통합 제출) |
+| **Phase 4 (Track A 초압축)** | **`v1.3.0-b00393`** | **Vite 8 Rolldown 코드 스플리팅 & `React.lazy`**(메인 번들 `1,066 kB → 216 kB`, 500 kB 경고 0건), **WebP 우선 압축 + JPEG/DataURL 자동 폴백**, **공유 DB `items.checked_out_at` 컬럼·부분 인덱스 운영 반영 & 홈 `[N일째 미반납]` 강조 배지** | ⏳ **토스 심사 검토 중** |
 
 ---
 
@@ -70,13 +70,12 @@ flowchart TD
 
 **목표**: 토스 추천 미니앱 승격을 위한 초기 로딩 속도 극대화 + 첫날 이탈 방어 + 웹뷰 환경에서의 재방문 리마인더 + 양방향 백업 복원 완성.
 
-| 우선순위 | 단계 | 과제명 | 상세 구현 계획 | 예상 수정 파일 / DB |
-| :---: | :---: | :--- | :--- | :--- |
-| **P0** | **4-1** | **Vite 번들 코드 스플리팅** (`~1,064 kB → 450 kB 이하`) | • `React.lazy` + `Suspense`로 `ExploreTab`, `AddTab`, `SettingsTab`, `ItemDetailBottomSheet`, `backupExport.ts` 동적 분할<br>• `vite.config.ts`의 `manualChunks`로 `@supabase/supabase-js`, `lucide-react` 등 벤더 청크 분리<br>• 초기 홈 화면 진입에 필요한 최소 JS만 로드하여 빌드 전후 청크 크기 검증 | `vite.config.ts`, `src/App.tsx`, `src/components/SettingsTab.tsx` |
-| **P0** | **4-2** | **이미지 WebP 압축 최적화** | • `imageCompressor.ts`에서 브라우저 Canvas `image/webp` 인코딩 지원 여부를 감지해 **WebP(quality 0.8) 우선 압축**, 미지원 기기는 기존 JPEG로 자동 폴백<br>• 안드로이드 토스 웹뷰 순수 Base64 디코딩 및 Data URL 2중 폴백 경로 100% 유지 | `src/utils/imageCompressor.ts`, `src/services/db.ts` |
-| **P0** | **4-3** | **Day-0 광고 유예 & 보상형 AI 스캔** | • `MIN_ITEMS_FOR_ADS = 5`는 유지하되, 최초 방문 당일(Day 0 / 방문 1회차) 전면 광고 면제 → **2회차 방문부터 노출** (`nativeStorage`에 첫 방문일/방문횟수 저장)<br>• *(적용 타이밍)* 토스 12/25 광고 유지 기준 충족 확인 후 플래그 활성화<br>• 일일 AI 한도(`429`) 도달 시 보상형 광고 시청으로 +5회 충전 검토 | `src/services/ads.ts`, `src/services/nativeStorage.ts`, `src/components/AddTab.tsx` |
-| **P1** | **4-4** | **장기 꺼냄(7일+) 리마인더 & `.ics` 캘린더 내보내기** | • `items` 테이블에 `checked_out_at timestamptz` 컬럼 추가(꺼냄 시 `now()`, 반납 시 `null` — 조건부 `updated_at` 트리거와 충돌 없이 정확한 경과일 계산)<br>• 홈 `현재 꺼내 둔 물건`에서 7일 이상 경과한 물건에 **`[7일+ 미반납]`** 강조 배지 노출<br>• 물건 상세 소비기한 영역에 **`.ics` 캘린더 일정 원탭 내보내기** 버튼 추가(D-7, D-3 알림 포함) | `supabase/schema.sql`, `src/types/index.ts`, `src/services/db.ts`, `src/components/HomeTab.tsx`, `src/components/ItemDetailBottomSheet.tsx`, `src/utils/calendarExport.ts` |
-| **P2** | **4-5** | **JSON 백업 파일 가져오기(Import / 복원)** | • `v1.2.1`에서 내보낸 JSON 백업 파일 파싱 및 스키마 검증<br>• 소유자 전용 `설정 > 데이터 백업` 화면에 `[백업 파일 불러오기]` 추가: **현재 보관소에 병합(중복 스킵)** vs **덮어쓰기** 선택 UI | `src/utils/backupExport.ts`, `src/components/SettingsTab.tsx`, `src/contexts/DataContext.tsx` |
+| 우선순위 | 단계 | 과제명 | 상세 구현 계획 | 상태 |
+| :---: | :---: | :--- | :--- | :---: |
+| **P0** | **4-1** | **Vite 번들 코드 스플리팅** (`1,066 kB → 216 kB`) | • `React.lazy` + `Suspense`로 `ExploreTab`, `AddTab`, `SearchTab`, `SettingsTab`, `WelcomeModal`, `ItemDetailBottomSheet` 동적 분할<br>• `vite.config.ts` Rolldown `codeSplitting`으로 `vendor-react/supabase/toss/icons` 분리 (500 kB 초과 경고 0건) | ✅ **완료 (`v1.3.0-b00393`)** |
+| **P0** | **4-2** | **이미지 WebP 압축 최적화** | • `imageCompressor.ts`에서 `supportsWebPEncoding()` 감지 후 **WebP(quality 0.8) 우선 압축**, 미지원 기기/구형 웹뷰 JPEG 자동 폴백<br>• `db.ts` `uploadImage()` 동적 `contentType`·확장자 반영 및 안드로이드 DataURL 2중 폴백 유지 | ✅ **완료 (`v1.3.0-b00393`)** |
+| **P1** | **4-4 (핵심)** | **장기 꺼냄(7일+) 추적 & 강조 배지** | • `items.checked_out_at timestamptz` 컬럼 + 부분 인덱스 `idx_items_checked_out_at` 운영 DB 무손실 반영 완료<br>• 홈 `지금 꺼내 둔 물건`에서 7일+ 경과 물건 최상단 우선 정렬 및 **`[N일째 미반납]`** 강조 배지 노출 *(트랙 B OS 푸시와 100% 공유)* | ✅ **완료 (`v1.3.0-b00393`)** |
+| **보류** | **4-3 / 4-4(`.ics`) / 4-5** | Day-0 광고 유예 · `.ics` 캘린더 · JSON 백업 복원 | • 12/26 광고 회수 상태 및 **옵션 A(트랙 B 직행)** 전략에 따라 보류/후순위 편성 (필요 시 `v1.3.1`로 별도 반영) | ⏸️ **보류 (트랙 B 우선)** |
 
 ### 🔎 2주차 말 의사결정 게이트 (Decision Gate)
 - `v1.2.2` ~ `v1.3.0` 배포 후 2주간 실사용 지표(**D7 리텐션, 1컷 다중 등록 사용률, 광고 노출/수익, 토스 추천 미니앱 진입 여부**)를 점검한 뒤 트랙 B 착수 범위 확정.
@@ -114,6 +113,7 @@ flowchart TD
 | **Phase 1** | `v1.0.0-b00229` | 토스 실서비스 첫 런칭, 인벤토리 기본기, 전면 광고 수익화 | **✅ 출시 완료** |
 | **Phase 2 & 2.5** | `v1.1.0-b00342` | 가족 공유(워크스페이스), 1회용 초대, AI 비전 보안 프록시, 전 화면 UX 통일 | **✅ 출시 완료** |
 | **Phase 3** | `v1.2.0` ~ `v1.2.1` | 1컷 다중 AI·크롭, 동의어 태그, 휴지통, 꺼냄, RBAC, 📌 핀, 웰컴/가이드, CSV/JSON 백업 | **✅ 승인 & 출시** |
-| **Phase 3.5** | **`v1.2.2-b00390`** | **토스 `User.getAnonymousKey()` 영구 바인딩, 네이티브 `Storage`, 호칭 덮어쓰기 근본 수정** | **✅ 승인 & 출시** |
-| **Phase 4 (Track A)** | `v1.3.0` | Vite 코드 스플리팅(`<=450 kB`), WebP 압축, Day-0 광고 유예, 7일+ 꺼냄 배지, `.ics` 캘린더, JSON 복원 | **🔜 1~2주차 예정** |
-| **Phase 5 (Track B)** | `v2.0.0` | 동일 Supabase 공유 React Native(Expo) 독립 앱, 홈 위젯, FCM/APNs 푸시, RevenueCat 구독 | **🔜 3~6주차 예정** |
+| **Phase 3.5** | `v1.2.2-b00390` | 토스 `User.getAnonymousKey()` 영구 바인딩, 네이티브 `Storage`, 호칭 덮어쓰기 근본 수정 | **✅ 승인 & 출시** |
+| **Stability & Policy** | `v1.2.3-b00391~392` | 익명 가입 Race Condition 차단, 원자적 그룹 RPC, DB 보안/인덱스 보강, 광고 `1005`/`1003` 대응 | **✅ 완료 (`v1.3.0` 통합)** |
+| **Phase 4 (Track A)** | **`v1.3.0-b00393`** | **Vite 코드 스플리팅(`216 kB`), WebP 우선 압축, `checked_out_at` 운영 반영 & `[N일째 미반납]` 배지** | **⏳ 토스 심사 검토 중** |
+| **Phase 5 (Track B)** | `v2.0.0` | 동일 Supabase 공유 React Native(Expo) 독립 앱, 홈 위젯, FCM/APNs 푸시, RevenueCat 구독 | **🔥 다음 착수 예정** |
