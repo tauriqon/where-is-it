@@ -1,18 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { DataProvider, useData } from './contexts/DataContext';
 import { Home, Layers, Plus, Search, CheckCircle2, Settings, ChevronDown, ChevronUp } from 'lucide-react';
 import { isSupabaseConfigured } from './supabase';
 import HomeTab from './components/HomeTab';
-import ExploreTab from './components/ExploreTab';
-import AddTab from './components/AddTab';
-import SearchTab from './components/SearchTab';
-import SettingsTab from './components/SettingsTab';
 import BottomSheet from './components/BottomSheet';
-import WelcomeModal from './components/WelcomeModal';
 import { graniteEvent, closeView, generateHapticFeedback, Screen } from '@apps-in-toss/web-framework';
 import { APP_VERSION, ENABLE_FAMILY_SYNC } from './version';
 import { nativeStorage, NATIVE_STORAGE_KEYS } from './services/nativeStorage';
+
+const ExploreTab = React.lazy(() => import('./components/ExploreTab'));
+const AddTab = React.lazy(() => import('./components/AddTab'));
+const SearchTab = React.lazy(() => import('./components/SearchTab'));
+const SettingsTab = React.lazy(() => import('./components/SettingsTab'));
+const WelcomeModal = React.lazy(() => import('./components/WelcomeModal'));
+
+const TabLoadingFallback: React.FC = () => (
+  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '280px', gap: '10px' }}>
+    <div style={{ width: '32px', height: '32px', border: '3px solid var(--toss-blue-light)', borderTopColor: 'var(--toss-blue)', borderRadius: '50%', animation: 'spin 0.9s linear infinite' }} />
+    <span style={{ fontSize: '13.5px', color: 'var(--text-tertiary)', fontWeight: '600' }}>화면 불러오는 중...</span>
+  </div>
+);
 
 const isTossInApp = typeof window !== 'undefined' && (
   window.navigator.userAgent.toLowerCase().includes('toss') ||
@@ -763,39 +771,41 @@ const AppContent: React.FC = () => {
             registerBackHandler={registerBackHandler} 
           />
         )}
-        {activeTab === 'explore' && (
-          <ExploreTab 
-            initialParams={exploreParams} 
-            onClearParams={handleClearExploreParams} 
-            onZoomImage={handleOpenZoom}
-            registerBackHandler={registerBackHandler}
-          />
-        )}
-        {activeTab === 'add' && (
-          <AddTab 
-            onNavigateTab={handleNavigateTab} 
-            registerBackHandler={registerBackHandler} 
-            registerTabLeaveHandler={registerTabLeaveHandler}
-            initialParams={addParams}
-            onClearParams={() => setAddParams(null)}
-          />
-        )}
-        {activeTab === 'search' && (
-          <SearchTab 
-            onNavigateTab={handleNavigateTab} 
-            onZoomImage={handleOpenZoom}
-            registerBackHandler={registerBackHandler}
-          />
-        )}
-        {activeTab === 'settings' && (
-          <SettingsTab 
-            subPage={settingsSubPage}
-            onChangeSubPage={handleSettingsSubPageChange}
-            onNavigateTab={handleNavigateTab}
-            registerBackHandler={registerBackHandler}
-            onOpenWelcome={() => setIsWelcomeOpen(true)}
-          />
-        )}
+        <Suspense fallback={<TabLoadingFallback />}>
+          {activeTab === 'explore' && (
+            <ExploreTab 
+              initialParams={exploreParams} 
+              onClearParams={handleClearExploreParams} 
+              onZoomImage={handleOpenZoom}
+              registerBackHandler={registerBackHandler}
+            />
+          )}
+          {activeTab === 'add' && (
+            <AddTab 
+              onNavigateTab={handleNavigateTab} 
+              registerBackHandler={registerBackHandler} 
+              registerTabLeaveHandler={registerTabLeaveHandler}
+              initialParams={addParams}
+              onClearParams={() => setAddParams(null)}
+            />
+          )}
+          {activeTab === 'search' && (
+            <SearchTab 
+              onNavigateTab={handleNavigateTab} 
+              onZoomImage={handleOpenZoom}
+              registerBackHandler={registerBackHandler}
+            />
+          )}
+          {activeTab === 'settings' && (
+            <SettingsTab 
+              subPage={settingsSubPage}
+              onChangeSubPage={handleSettingsSubPageChange}
+              onNavigateTab={handleNavigateTab}
+              registerBackHandler={registerBackHandler}
+              onOpenWelcome={() => setIsWelcomeOpen(true)}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* 2-1. 스크롤 최상단 이동(Top) 플로팅 버튼 (하단 고정 시트 화면에서는 숨김) */}
@@ -1501,16 +1511,20 @@ const AppContent: React.FC = () => {
           </div>
         </div>
       )}
-      <WelcomeModal
-        isOpen={isWelcomeOpen}
-        onStartMultiScan={() => {
-          markWelcomeSeen();
-          handleNavigateTab('add', { initialMode: 'multi' });
-        }}
-        onBrowse={() => {
-          markWelcomeSeen();
-        }}
-      />
+      {isWelcomeOpen && (
+        <Suspense fallback={null}>
+          <WelcomeModal
+            isOpen={isWelcomeOpen}
+            onStartMultiScan={() => {
+              markWelcomeSeen();
+              handleNavigateTab('add', { initialMode: 'multi' });
+            }}
+            onBrowse={() => {
+              markWelcomeSeen();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

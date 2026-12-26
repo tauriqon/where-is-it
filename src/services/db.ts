@@ -2638,17 +2638,20 @@ export const dbService = {
             error.message?.includes('is_private') || 
             error.message?.includes('is_checked_out') ||
             error.message?.includes('checked_out_by') ||
+            error.message?.includes('checked_out_at') ||
             error.message?.includes('schema cache') || 
             error.code === 'PGRST204' ||
             error.code === '42703';
 
-          if (isSchemaCacheError && ('is_private' in updates || 'is_checked_out' in updates || 'checked_out_by' in updates)) {
+          if (isSchemaCacheError && ('is_private' in updates || 'is_checked_out' in updates || 'checked_out_by' in updates || 'checked_out_at' in updates)) {
             console.warn("Supabase schema cache error during item update. Retrying without optional columns...", error.message);
             const cleanUpdates = { ...updates };
             if (error.message?.includes('is_private')) delete cleanUpdates.is_private;
+            if (error.message?.includes('checked_out_at')) delete cleanUpdates.checked_out_at;
             if (error.message?.includes('is_checked_out') || error.message?.includes('checked_out_by')) {
               delete cleanUpdates.is_checked_out;
               delete cleanUpdates.checked_out_by;
+              delete cleanUpdates.checked_out_at;
               throw new Error('DB에 꺼냄 상태 컬럼(is_checked_out)이 아직 반영되지 않았습니다.');
             }
             const retryRes = await supabase
@@ -2670,7 +2673,7 @@ export const dbService = {
         if (idx === -1) throw new Error('Item not found');
 
         const isCheckOutOnlyUpdate = Object.keys(updates).every(
-          (k) => k === 'is_checked_out' || k === 'checked_out_by'
+          (k) => k === 'is_checked_out' || k === 'checked_out_by' || k === 'checked_out_at'
         );
         const updatedItem: Item = {
           ...list[idx],
@@ -2819,12 +2822,17 @@ export const dbService = {
     },
 
     uploadImage: async (file: File): Promise<string> => {
-      // 1. 클라이언트 사이드 자동 압축 (최대 1024px, JPEG 품질 0.8)
-      //    카메라 원본 5~15MB를 150~300KB로 95% 이상 경량화
+      // 1. 클라이언트 사이드 자동 압축 (최대 1024px, WebP 우선 / JPEG 자동 폴백, 품질 0.8)
       const compressedFile = await compressImage(file);
 
       if (isSupabaseConfigured && supabase) {
-        const fileExt = compressedFile.name.split('.').pop() || 'jpg';
+        const mimeType = compressedFile.type || 'image/jpeg';
+        const fileExt =
+          mimeType === 'image/webp'
+            ? 'webp'
+            : mimeType === 'image/png'
+              ? 'png'
+              : compressedFile.name.split('.').pop() || 'jpg';
         const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
         const filePath = `items/${fileName}`;
 
@@ -2832,7 +2840,7 @@ export const dbService = {
         const { error } = await supabase.storage
           .from('item-images')
           .upload(filePath, compressedFile, {
-            contentType: 'image/jpeg',
+            contentType: mimeType,
             upsert: false,
           });
 

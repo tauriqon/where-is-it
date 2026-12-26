@@ -88,6 +88,7 @@ create table if not exists public.items (
     is_private boolean default false not null,
     is_checked_out boolean default false not null,
     checked_out_by text default null,
+    checked_out_at timestamp with time zone default null,
     deleted_at timestamp with time zone default null,
     created_at timestamp with time zone default timezone('utc'::text, now()) not null,
     updated_at timestamp with time zone default timezone('utc'::text, now()) not null
@@ -97,10 +98,11 @@ create table if not exists public.items (
 alter table public.items
     add column if not exists deleted_at timestamp with time zone default null;
 
--- [Phase 3 Step 6] [보관 중 / 꺼냄] 원탭 상태 토글 컬럼 (기존 테이블 호환)
+-- [Phase 3 Step 6 + Phase 4] [보관 중 / 꺼냄] 원탭 상태 토글 및 장기 미반납 추적 컬럼 (기존 테이블 호환)
 alter table public.items
     add column if not exists is_checked_out boolean default false not null,
-    add column if not exists checked_out_by text default null;
+    add column if not exists checked_out_by text default null,
+    add column if not exists checked_out_at timestamp with time zone default null;
 
 create index if not exists idx_items_group_deleted_at
     on public.items (group_id, deleted_at);
@@ -611,3 +613,19 @@ create policy "items_group_policy" on public.items
     group_id in (select group_id from public.group_members where user_id = (select auth.uid()))
     or (group_id is null and user_id = (select auth.uid()))
   );
+
+-- =========================================================================
+-- 15. [v1.3.0] 장기 꺼냄(7일+) 추적 컬럼 및 부분 인덱스 (트랙 A & 트랙 B 공유)
+-- =========================================================================
+alter table public.items
+  add column if not exists checked_out_at timestamp with time zone default null;
+
+create index if not exists idx_items_checked_out_at
+  on public.items (group_id, checked_out_at)
+  where is_checked_out = true and deleted_at is null;
+
+-- 기존 꺼냄 상태 물건의 기준 시각 백필 (null인 경우에만 updated_at/created_at으로 안전 보정)
+update public.items
+set checked_out_at = coalesce(updated_at, created_at)
+where is_checked_out = true
+  and checked_out_at is null;

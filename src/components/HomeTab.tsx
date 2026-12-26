@@ -1,13 +1,21 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useData } from '../contexts/DataContext';
 import { Search, Archive, ChevronRight, Clock, Pin, Sparkles, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { nativeStorage, NATIVE_STORAGE_KEYS } from '../services/nativeStorage';
 import EmojiIcon from './EmojiIcon';
 import BottomSheet from './BottomSheet';
-import ItemDetailBottomSheet from './ItemDetailBottomSheet';
 import { getDDay, getExpirationBadgeInfo } from '../utils/expiration';
 import { trackExpiryViewed } from '../services/analytics';
 import { generateHapticFeedback } from '@apps-in-toss/web-framework';
+
+const ItemDetailBottomSheet = React.lazy(() => import('./ItemDetailBottomSheet'));
+
+const getCheckedOutElapsedDays = (checkedOutAt?: string | null): number | null => {
+  if (!checkedOutAt) return null;
+  const ts = new Date(checkedOutAt).getTime();
+  if (Number.isNaN(ts)) return null;
+  return Math.max(0, Math.floor((Date.now() - ts) / (24 * 60 * 60 * 1000)));
+};
 
 const triggerHaptic = (type: 'tickWeak' | 'tap' = 'tickWeak') => {
   try {
@@ -189,14 +197,25 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     return saved ? parseInt(saved, 10) : 7;
   })();
 
-  // [Phase 3 Step 6] 지금 꺼내 둔 물건 목록 (1개 이상일 때만 홈 상단 브리핑 노출)
+  // [Phase 3 Step 6 + Phase 4] 지금 꺼내 둔 물건 목록 (7일+ 장기 미반납 우선 정렬)
   const checkedOutItems = [...items]
     .filter(it => Boolean(it.is_checked_out))
     .sort((a, b) => {
-      const aTime = new Date(a.updated_at || a.created_at).getTime();
-      const bTime = new Date(b.updated_at || b.created_at).getTime();
+      const aDays = getCheckedOutElapsedDays(a.checked_out_at) ?? 0;
+      const bDays = getCheckedOutElapsedDays(b.checked_out_at) ?? 0;
+      const aOverdue = aDays >= 7;
+      const bOverdue = bDays >= 7;
+      if (aOverdue !== bOverdue) return aOverdue ? -1 : 1;
+      const aTime = new Date(a.checked_out_at || a.updated_at || a.created_at).getTime();
+      const bTime = new Date(b.checked_out_at || b.updated_at || b.created_at).getTime();
       return bTime - aTime;
     });
+
+  // ItemDetailBottomSheet 1회 이상 열림 추적 (초기 번들 제외 + 닫힘 애니메이션 유지)
+  const hasLoadedItemDetailRef = useRef(false);
+  if (isItemDetailOpen) {
+    hasLoadedItemDetailRef.current = true;
+  }
 
   // [Phase 3 Step 9] 자주 찾는 물건 (기기별 핀 고정 순서 유지 + 삭제된 물건 자동 제외)
   const pinnedItems = pinnedItemIds
@@ -670,6 +689,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                           {item.checked_out_by}
                         </span>
                       )}
+                      {(() => {
+                        const elapsedDays = getCheckedOutElapsedDays(item.checked_out_at);
+                        if (elapsedDays === null || elapsedDays < 7) return null;
+                        return (
+                          <span style={{ fontSize: '10.5px', fontWeight: '800', color: '#dc2626', background: '#fee2e2', padding: '1px 6px', borderRadius: '5px', flexShrink: 0 }}>
+                            {elapsedDays}일째 미반납
+                          </span>
+                        );
+                      })()}
                     </div>
                     <div style={{ fontSize: '11.5px', color: '#c2410c', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '1px' }}>
                       원래 위치: {getItemPath(item.section_id)}
@@ -1235,6 +1263,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                         {item.checked_out_by}
                       </span>
                     )}
+                    {(() => {
+                      const elapsedDays = getCheckedOutElapsedDays(item.checked_out_at);
+                      if (elapsedDays === null || elapsedDays < 7) return null;
+                      return (
+                        <span style={{ fontSize: '11px', fontWeight: '800', color: '#dc2626', background: '#fee2e2', padding: '1px 6px', borderRadius: '5px', flexShrink: 0 }}>
+                          {elapsedDays}일째 미반납
+                        </span>
+                      );
+                    })()}
                   </div>
                   <div style={{ fontSize: '12px', color: '#c2410c', opacity: 0.85, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '2px' }}>
                     원래 위치: {getItemPath(item.section_id)}
@@ -1487,22 +1524,26 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
       </BottomSheet>
 
-      {/* 물건 상세 바텀시트 (홈 화면 유지 + 보관 위치 카드 클릭 시 탐색 이동) */}
-      <ItemDetailBottomSheet
-        isOpen={isItemDetailOpen}
-        itemId={viewItemId}
-        onClose={() => {
-          setIsItemDetailOpen(false);
-          setViewItemId(null);
-        }}
-        onZoomImage={onZoomImage}
-        onNavigateToLocation={(sectionId) => {
-          setIsItemDetailOpen(false);
-          setViewItemId(null);
-          onNavigateTab('explore', { sectionId });
-        }}
-        registerBackHandler={registerBackHandler}
-      />
+      {/* 물건 상세 바텀시트 (홈 화면 유지 + 최초 열기 시 지연 로딩) */}
+      {(isItemDetailOpen || hasLoadedItemDetailRef.current) && (
+        <Suspense fallback={null}>
+          <ItemDetailBottomSheet
+            isOpen={isItemDetailOpen}
+            itemId={viewItemId}
+            onClose={() => {
+              setIsItemDetailOpen(false);
+              setViewItemId(null);
+            }}
+            onZoomImage={onZoomImage}
+            onNavigateToLocation={(sectionId) => {
+              setIsItemDetailOpen(false);
+              setViewItemId(null);
+              onNavigateTab('explore', { sectionId });
+            }}
+            registerBackHandler={registerBackHandler}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

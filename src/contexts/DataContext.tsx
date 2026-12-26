@@ -752,10 +752,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!target) throw new Error('물건을 찾을 수 없습니다.');
     const nextCheckedOut = !target.is_checked_out;
     const nextCheckedOutBy = nextCheckedOut ? (actorName?.trim() || null) : null;
+    const nextCheckedOutAt = nextCheckedOut ? new Date().toISOString() : null;
 
     const updated = await dbService.items.update(id, {
       is_checked_out: nextCheckedOut,
       checked_out_by: nextCheckedOutBy,
+      checked_out_at: nextCheckedOutAt,
     });
     setItems(prev => prev.map(it => it.id === id ? updated : it));
     return updated;
